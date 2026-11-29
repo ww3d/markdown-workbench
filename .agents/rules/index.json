@@ -1,5 +1,5 @@
 {
-  "playbookVersion": "34.9.0",
+  "playbookVersion": "35.0.0",
   "rules": [
     {
       "trigger": "agents",
@@ -66,6 +66,12 @@
       "path": ".agents/rules/session.md",
       "readBefore": "giving the read receipt by hand, or receiving a pasted text with a version line",
       "budgetTokens": 1300
+    },
+    {
+      "trigger": "ui",
+      "path": ".agents/rules/ui.md",
+      "readBefore": "building, changing or reviewing a user interface",
+      "budgetTokens": 2250
     }
   ]
 }

@@ -22,6 +22,7 @@ Read each file in full before the first action of its trigger type; without hook
 | `pr` | [`.agents/rules/pr.md`](.agents/rules/pr.md) | opening or maintaining a pull request |
 | `review` | [`.agents/rules/review.md`](.agents/rules/review.md) | posting a review |
 | `session` | [`.agents/rules/session.md`](.agents/rules/session.md) | giving the read receipt by hand, or receiving a pasted text with a version line |
+| `ui` | [`.agents/rules/ui.md`](.agents/rules/ui.md) | building, changing or reviewing a user interface |
 <!-- rule-index:end -->
 
 ## Core Rules

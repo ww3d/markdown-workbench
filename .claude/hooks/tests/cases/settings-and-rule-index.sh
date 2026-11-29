@@ -45,7 +45,8 @@ expect 'mutation: a skill only in the matcher is red' '> extra-skill '  "$(sk_pa
 echo "== rule index: every trigger has an action that raises it, or a reasoned exception (ww3d/playbook#526) =="
 # The triggers come from the index of the rule table; an action is an `add_trigger <trigger>` of the hook. An exception
 # names its reason; one that the hook maps by now is stale. A trigger of the skill table counts as mapped.
-cov_exceptions='chat|the first answer is text; no hook event blocks text'
+cov_exceptions='chat|the first answer is text; no hook event blocks text
+ui|the trigger comes with build plan 1 of ww3d/playbook#668 (docs/tasks/668-1-ui-playbook-tools.md)'
 cov_check() { # exception list -> lines "trigger: problem" for each trigger that breaks the rule, empty when it holds
   local t mapped exc reason re_code re_skill l
   while IFS= read -r t; do
@@ -62,7 +63,7 @@ cov_check() { # exception list -> lines "trigger: problem" for each trigger that
   done < <(jq -r '.rules[].trigger' "$repo_root/.agents/rules/index.json")
 }
 expect 'every trigger of the rule table has an action or a reasoned exception' '' "$(cov_check "$cov_exceptions")"
-expect 'the exception list holds chat alone' 'chat' "$(printf '%s\n' "$cov_exceptions" | cut -d'|' -f1)"
+expect 'the exception list holds chat and ui' $'chat\nui' "$(printf '%s\n' "$cov_exceptions" | cut -d'|' -f1)"
 expect 'mutation: an exception without a reason fails' 'chat: exception without a reason' "$(cov_check 'chat|
 zzz|x' | si_filter chat)"
 expect 'mutation: a stale exception (audit is mapped) fails' 'audit: excepted but mapped (stale exception)' "$(cov_check "$cov_exceptions"$'\naudit|why' | si_filter audit)"
