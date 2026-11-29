@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
-  "playbookVersion": "35.4.0",
-  "playbookCommit": "371793b4e03b07ab398cbd3a859e8ee461ab0f27",
+  "playbookVersion": "35.4.1",
+  "playbookCommit": "df6b386bc678b9972bfbe9c68220f88e1c15aee5",
   "stacks": [
     "javascript"
   ],
@@ -47,7 +47,7 @@
       "kind": "mirror"
     },
     ".agents/rules/index.json": {
-      "blob": "a3753c05c97cd02100b862fe41eef2c9d7facc7c",
+      "blob": "dfd521c205108a2927f557d79b2e31ac402c7a89",
       "kind": "mirror"
     },
     ".agents/rules/pr.md": {
@@ -239,7 +239,7 @@
       "kind": "mirror"
     },
     ".claude/hooks/tests/README.md": {
-      "blob": "7a5a9d454c5e9e92a0a02f3e7e3247e166199bb9",
+      "blob": "c49190a6f704fc71d1122031414e2092dd52a5a9",
       "kind": "mirror"
     },
     ".claude/hooks/tests/bench-split.sh": {
@@ -315,7 +315,7 @@
       "kind": "mirror"
     },
     ".claude/hooks/tests/cases/harness-parity.sh": {
-      "blob": "94abf0438563fe91b985f52369def09b3f95c58c",
+      "blob": "32021a15411cf7cb61252e86885f834d907690a3",
       "kind": "mirror"
     },
     ".claude/hooks/tests/cases/hook-budget.sh": {
@@ -359,7 +359,7 @@
       "kind": "mirror"
     },
     ".claude/hooks/tests/cases/require-receipt.sh": {
-      "blob": "51e501baee0648258179ba534d7eb880546057b1",
+      "blob": "642a8a1d4b7da54b9631d64ad48ed659ed75ffc4",
       "kind": "mirror"
     },
     ".claude/hooks/tests/cases/require-rule-read-compact-lock.sh": {
@@ -455,7 +455,7 @@
       "kind": "mirror"
     },
     ".claude/hooks/tests/harness.sh": {
-      "blob": "d5a234454ed4f490ceb2e3ccb5a0081db498f83d",
+      "blob": "3fe728f5802433c5e26458539371754dfcf429bf",
       "kind": "mirror"
     },
     ".claude/hooks/tests/hook-paths.sh": {
@@ -487,7 +487,7 @@
       "kind": "mirror"
     },
     ".claude/hooks/tests/parity.sh": {
-      "blob": "a40583481422195fffdd457dedf9217ff70b729b",
+      "blob": "9b5e403cd598349a066a3c5e2e20e1c5b1aee7d9",
       "kind": "mirror"
     },
     ".claude/hooks/tests/replay-tmp-guard.sh": {
@@ -499,7 +499,7 @@
       "kind": "mirror"
     },
     ".claude/hooks/tests/run-tests.sh": {
-      "blob": "4184d1eb34e43ae452e765d0b43a4b9dc455aee6",
+      "blob": "f849e8612e583796bce8df5e9ab45a83e8249b66",
       "kind": "mirror"
     },
     ".claude/hooks/tests/session-state-marked.txt": {

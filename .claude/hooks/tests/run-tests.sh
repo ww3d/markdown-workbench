@@ -10,9 +10,11 @@
 # A gate is only as good as its counter-case — a suite of nothing but DENY/BLOCK lines passes just as well
 # when the gate refuses everything.
 #
-# Usage:  bash .claude/hooks/tests/run-tests.sh [--jobs N] [section ...]
+# Usage:  bash .claude/hooks/tests/run-tests.sh [--jobs N] [section ... | --part <n> | --parts]
 #   --jobs N   sections at once; default: the cores this process may use (nproc)
 #   section    the name of a file under cases/ without .sh; default: every section
+#   --part n   the sections of part n of the full run (--parts lists them); each part is a run of its own
+#   --parts    print the parts, one line each, and end
 # Exit:   0 when every case holds and every section ended with its result, 1 otherwise, 2 on a usage error.
 set -uo pipefail
 # EPOCHREALTIME here and EPOCHSECONDS in the hooks need bash 5
@@ -21,12 +23,14 @@ set -uo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
 repo_root="$(cd "$here/../../.." && pwd)"
 
-usage() { sed -n '13,16p' "$0" | sed 's/^# \{0,1\}//'; }
-jobs=""; jobs_given=""; names=()
+usage() { sed -n '13,18p' "$0" | sed 's/^# \{0,1\}//'; }
+jobs=""; jobs_given=""; names=(); part=""; list_parts=""
 while [ $# -gt 0 ]; do
   case "$1" in
     -j|--jobs) jobs="${2:-}"; jobs_given=1; shift 2 || { usage >&2; exit 2; } ;;
     --jobs=*) jobs="${1#*=}"; jobs_given=1; shift ;;
+    --part) [ -n "${2:-}" ] || { usage >&2; exit 2; }; part="$2"; shift 2 ;;
+    --parts) list_parts=1; shift ;;
     -h|--help) usage; exit 0 ;;
     -*) echo "unknown option: $1" >&2; usage >&2; exit 2 ;;
     *) names+=("$1"); shift ;;
@@ -34,6 +38,68 @@ while [ $# -gt 0 ]; do
 done
 [ -n "$jobs_given" ] || jobs="$(nproc 2>/dev/null || getconf _NPROCESSORS_ONLN 2>/dev/null || echo 1)"
 case "$jobs" in ''|*[!0-9]*|0) echo "--jobs takes a whole number from 1: '$jobs'" >&2; exit 2 ;; esac
+
+# The parts of the full run where one run is too long, each at most one run of its own (--part <n>): section names,
+# VAR=value words first. A section no line names runs in one more part at the end, so none drops out. A section that
+# alone runs past 150 s stands alone (ww3d/playbook#750). The pre-tool-parity lines go in this order: 0/1 records,
+# the others compare that recording.
+parts=(
+  'guard-kill-commands guard-kill-background-run'
+  'guard-kill-grant'
+  'cut-list cut-repeat guard-kill-session'
+  'require-receipt'
+  'require-rule-read-compact-lock require-rule-read-tool-calls record-rule-read segments settings-and-rule-index'
+  'successor-restore session-state-claims'
+  'succession-start'
+  'revive harness-parity'
+  'compact-state-restore-carriers'
+  'cut-report'
+  'cut-at-once pb-copy run-folder-sweep ticks-bare-guard'
+  'remind-kind-place remind-before-compact require-rule-read-local-rules require-rule-read-receipt'
+  'guard-shared-tmp guard-shared-tmp-timing guard-kill-timing hook-budget hook-stdin hook-tmpdir read-confirm'
+  'require-rule-read-review-rounds require-rule-read-skill-gates'
+  'ticks'
+  'compact-state-save-restore'
+  'session-state-save'
+  'save-restore-gaps'
+  'block-announce-end'
+  'require-rule-read-review-post'
+  'post-tool-parity'
+  'stop-parity'
+  'PARITY_PART=0/1 pre-tool-parity'
+  'PARITY_PART=1/4 pre-tool-parity'
+  'PARITY_PART=2/4 pre-tool-parity'
+  'PARITY_PART=3/4 pre-tool-parity'
+  'PARITY_PART=4/4 pre-tool-parity'
+)
+listed=" ${parts[*]} " rest=""
+for f in "$here"/cases/*.sh; do
+  n="${f##*/}"; n="${n%.sh}"
+  [[ $listed == *" $n "* ]] || rest="${rest:+$rest }$n"
+done
+[ -z "$rest" ] || parts+=("$rest")
+if [ -n "$list_parts" ]; then
+  for i in "${!parts[@]}"; do printf '%s: %s\n' "$((i + 1))" "${parts[i]}"; done
+  exit 0
+fi
+if [ -n "$part" ]; then
+  [ ${#names[@]} -eq 0 ] || { echo "--part names the sections itself: ${names[*]}" >&2; exit 2; }
+  if ! [[ $part =~ ^[1-9][0-9]*$ ]] || [ "$part" -gt "${#parts[@]}" ]; then
+    echo "--part takes a number from 1 to ${#parts[@]}: '$part'" >&2; exit 2
+  fi
+  read -r -a words <<<"${parts[part - 1]}"
+  for w in "${words[@]}"; do
+    case "$w" in *=*) export "${w?}" ;; *) names+=("$w") ;; esac
+  done
+  # The slices of pre-tool-parity share one recording per head outside the run folders; the recording part starts
+  # it anew, and a slice never compares the recording of another head.
+  if [[ ${parts[part - 1]} == PARITY_PART=* ]]; then
+    recordings="$repo_root/artifacts/tmp/pre-tool-parity"
+    head="$(git -C "$repo_root" rev-parse --short=12 HEAD)"
+    export PARITY_WORK="$recordings/$head"
+    [ "$PARITY_PART" != 0/1 ] || rm -rf "$recordings"
+  fi
+fi
 
 files=()
 if [ ${#names[@]} -eq 0 ]; then

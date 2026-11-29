@@ -5,6 +5,8 @@
 # shellcheck disable=SC2016 # the test inputs hold shell syntax ($(...), $VAR) as text, never to expand
 # shellcheck source=SCRIPTDIR/../harness.sh
 . "$(dirname "${BASH_SOURCE[0]}")/../harness.sh"
+use_receipt_proj
+export CLAUDE_PROJECT_DIR="$receipt_proj"
 
 echo "== require-receipt.sh never blocks for a missing receipt (ww3d/playbook#435) =="
 for f in no-receipt with-receipt with-block-in-fence echo-block-crlf \
@@ -39,7 +41,7 @@ c1() { # label, expected verdict, stop_hook_active, markers...
   # The hook ends silent on ALLOW and on a failed jq alike: input the hook cannot parse must not read as ALLOW.
   payload="$(stop_in "$fix/${C1_FIX:-c1-receipt}.jsonl" "$active" "$sid")"
   if ! printf '%s' "$payload" | jq -e . >/dev/null 2>&1; then bad "$label" "NOINPUT" "$want"; return; fi
-  out="$(printf '%s' "$payload" | TMPDIR="$c1_tmp" CLAUDE_PROJECT_DIR="$repo_root" bash "$stop" 2>&1)"
+  out="$(printf '%s' "$payload" | TMPDIR="$c1_tmp" bash "$stop" 2>&1)"
   c1_out="$out"
   if has_text '"decision":"block"' "$out"; then v=BLOCK
   elif has_text 'systemMessage' "$out"; then v=WARN
@@ -95,7 +97,7 @@ crjq="$fix/crjq"; mkdir -p "$crjq"
 printf '#!/usr/bin/env bash\n"%s" "$@" | sed "s/$/\\r/"\n' "$(command -v jq)" > "$crjq/jq"; chmod +x "$crjq/jq"
 : > "$c1_tmp/claude-rule-gate/c1-cr-$$-recorder.on"
 out="$(stop_in "$fix/c1-receipt.jsonl" true "c1-cr-$$" \
-  | PATH="$crjq:$PATH" TMPDIR="$c1_tmp" CLAUDE_PROJECT_DIR="$repo_root" bash "$stop" 2>&1)"
+  | PATH="$crjq:$PATH" TMPDIR="$c1_tmp" bash "$stop" 2>&1)"
 case "$out" in *'"decision":"block"'*) bad 'a jq with CRLF ends: the second stop repeats no warning' "$out" silent ;;
   '') ok 'a jq with CRLF ends: the second stop repeats no warning' silent ;;
   *) bad 'a jq with CRLF ends: the second stop repeats no warning' "$out" silent ;; esac
@@ -151,7 +153,7 @@ chmod +x "$stub/jq"
 # parity.sh leaves this call out: pb-hook stop starts no jq that could fail.
 jq_tmp="$fix/jq-fail-tmp"; mkdir -p "$jq_tmp/claude-rule-gate"; : > "$jq_tmp/claude-rule-gate/jqf-recorder.on"
 out="$(stop_in "$fix/c1-receipt.jsonl" false jqf \
-  | PLAYBOOK_PARITY_SKIP=1 PATH="$stub:$PATH" TMPDIR="$jq_tmp" CLAUDE_PROJECT_DIR="$repo_root" bash "$stop" 2>&1)"; rc=$?
+  | PLAYBOOK_PARITY_SKIP=1 PATH="$stub:$PATH" TMPDIR="$jq_tmp" bash "$stop" 2>&1)"; rc=$?
 if [ "$rc" = 0 ]; then
   ok "UNREAD-branch jq failure still exits 0" "rc=0"
 else

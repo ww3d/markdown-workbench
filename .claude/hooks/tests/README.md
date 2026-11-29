@@ -2,6 +2,7 @@
 
 ```bash
 bash .claude/hooks/tests/run-tests.sh [--jobs N] [<abschnitt>...]
+bash .claude/hooks/tests/run-tests.sh [--jobs N] --part <n> | --parts
 ```
 
 `run-tests.sh` ist der einzige Einstieg. Die Faelle stehen je Abschnitt in einer Datei unter
@@ -15,6 +16,16 @@ aus. Ein Abschnitt, der Zeit misst, traegt im Kopf `# hook-tests: run alone` und
 den anderen (heute `guard-kill-timing` und `guard-shared-tmp-timing`). Am Ende stehen die Zeit je Abschnitt und eine Summenzeile; ein Abschnitt ohne Ergebniszeile
 zaehlt als rot. Exit 0 ist gruen, 1 rot oder ohne Fixtures, 2 ein Aufruffehler (Option, Abschnitt
 unbekannt oder doppelt genannt, bash aelter als 5).
+
+Wo ein Lauf der ganzen Suite zu lang ist (Windows unter Last), laeuft sie in festen Teilen, jeder ein Lauf fuer
+sich: `--parts` listet sie, `--part <n>` faehrt Teil n; die Liste steht als `parts` in `run-tests.sh`. Ein
+Abschnitt, den keine Zeile nennt, laeuft in einem weiteren Teil am Ende. Die Zeilen von `pre-tool-parity` gehen der
+Reihe nach: `0/1` nimmt unter `artifacts/tmp/pre-tool-parity/` neu auf, die uebrigen vergleichen diese Aufnahme.
+Die Aufnahme liegt je Commit in einem Unterordner: nach einem neuen Commit nimmt ein Teil selbst auf.
+
+Ein Fall, der `require-receipt.sh` ruft, nennt ein Projekt im Ordner seines Abschnitts (`use_receipt_proj` in
+`harness.sh`, oder ein eigenes): eine offene Liste unter `.agent/state/ticks/open` des Checkouts aendert sein
+Urteil nicht (ww3d/playbook#750). `hook-budget` vergleicht mit einer solchen Liste das Budget des Zugendes nicht.
 
 Jeder Hook laeuft als neuer `bash`-Prozess wie unter Claude Code, nicht als Subshell: eine Subshell
 erbt Variablen und Funktionen der Harness, und `$0` und `$PPID` aendern sich. Der Abschnitt

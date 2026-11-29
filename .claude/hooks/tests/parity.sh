@@ -158,23 +158,23 @@ distinct_calls() { # -> one folder per distinct call; with a share only the call
 }
 count() { cat "$@" 2>/dev/null | grep -c x; }
 replay_recorded() { # replays the distinct calls with several workers -> diffs
-  local boxes workers slice part_i part_n due=0 i w
+  local boxes mine=() workers slice part_i part_n i w
   mapfile -t boxes < <(distinct_calls)
   workers="${PARITY_JOBS:-$(nproc 2>/dev/null || echo 4)}"
   slice="${PARITY_PART:-1/1}"; part_i="${slice%/*}"; part_n="${slice#*/}"
-  for ((i = 0; i < ${#boxes[@]}; i++)); do if (((i / workers) % part_n == part_i - 1)); then due=$((due + 1)); fi; done
+  # A slice depends on the calls alone, so the parts of one recording miss none whatever cores each of them gets.
+  for ((i = part_i - 1; part_i > 0 && i < ${#boxes[@]}; i += part_n)); do mine+=("${boxes[i]}"); done
   rm -f "$par"/done-* "$par"/differ-* "$par"/diff-*
   for ((w = 0; w < workers; w++)); do
     (
-      for ((i = w; i < ${#boxes[@]}; i += workers)); do
-        (((i / workers) % part_n == part_i - 1)) || continue
-        replay "${boxes[i]}" "$par/stage-$w" "$real/bin/${program##*/}" >> "$par/diff-$w" || echo x >> "$par/differ-$w"
+      for ((i = w; i < ${#mine[@]}; i += workers)); do
+        replay "${mine[i]}" "$par/stage-$w" "$real/bin/${program##*/}" >> "$par/diff-$w" || echo x >> "$par/differ-$w"
         echo x >> "$par/done-$w"
       done
     ) &
   done
   wait
-  expect "every distinct call of the part was replayed ($slice of ${#boxes[@]})" "$due" "$(count "$par"/done-*)"
+  expect "every distinct call of the part was replayed ($slice of ${#boxes[@]})" "${#mine[@]}" "$(count "$par"/done-*)"
   expect "calls on which pb-hook differs from the bash hooks" 0 "$(count "$par"/differ-*)"
   diffs=("$par"/diff-*)
 }
