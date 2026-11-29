@@ -43,6 +43,7 @@ Where they apply: `.agents/rules/code.md` § "Simplicity".
   container.
 - Data access selects only the columns it uses, loads relations in the same query and reuses
   prepared statements.
+- **UI:** web interfaces follow `.agents/rules/ui.md`; checked with `@playwright/test` (Edge locally, Chromium in the Linux run) and axe.
 
 ## Code Style
 

@@ -16,6 +16,7 @@ the research round of ww3d/playbook#666; accepted by the maintainer 2026-11-17.
   column stay?
 - **A3** What is visible at once, what only on request (at most two levels)?
 - **A4** How is a multiple selection made, and where do bulk actions appear?
+- **A5** Page grid (`.agents/rules/ui.md` § "Layout and Motion"): which content width per width step, where does the column sit, which is the longest line, do all areas share the same edges, from which width do list and detail stand side by side?
 
 ### M Amount
 
@@ -66,7 +67,7 @@ the research round of ww3d/playbook#666; accepted by the maintainer 2026-11-17.
 
 - **E1** Error message: at the field, understandable, not by colour alone, not in a tooltip, checked only after
   the field?
-- **E2** Undo instead of "Are you sure?"
+- **E2** Undo instead of "Are you sure?"; a question only for the irreversible.
 - **E3** What happens on partial failure of a bulk action?
 - **E4** Must the user enter anything twice?
 
@@ -76,6 +77,17 @@ the research round of ww3d/playbook#666; accepted by the maintainer 2026-11-17.
 - **N2** Back button: do position and filter stay?
 - **N3** Wizard: really needed, with a way back, a list of progress, a saved intermediate state?
 - **N4** Same things the same, help in the same place?
+
+### P Precision
+
+- **P1** Which platform look applies (`.agents/rules/ui.md` § "Values and Style"), which brand deviation with which reason, which token file?
+- **P2** Which keyboard shortcuts and area switch (F6) exist; where does help stand in place?
+- **P3** Does the interface show AI output: what are its limits, its uncertainty, its sources, the way without AI, what goes to a server?
+- **P4** Which permission is asked at which action; where could a deceptive pattern arise?
+
+### W Wording and content
+
+- **W1** Texts: verbs on buttons, formatters for numbers and plurals, twice as long, right-to-left (`.agents/rules/ui.md` § "Content and Behaviour")?
 
 ### X Test
 

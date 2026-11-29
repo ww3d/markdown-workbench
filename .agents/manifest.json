@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
-  "playbookVersion": "34.9.0",
-  "playbookCommit": "62a51b9bed1162cf1c1a4e3270afddf823a3a88c",
+  "playbookVersion": "35.0.0",
+  "playbookCommit": "001acb8b37f1e11ef080a09185e81dac9607671a",
   "stacks": [
     "javascript"
   ],
@@ -47,7 +47,7 @@
       "kind": "mirror"
     },
     ".agents/rules/index.json": {
-      "blob": "23485a931f83ad01a76486f38fa9db23fa36433b",
+      "blob": "967be6653ea8b86ac70c10cfdce53a7969275016",
       "kind": "mirror"
     },
     ".agents/rules/pr.md": {
@@ -60,6 +60,10 @@
     },
     ".agents/rules/session.md": {
       "blob": "fd75020a568f5d95ccba5b87450bd81ac2da5c7a",
+      "kind": "mirror"
+    },
+    ".agents/rules/ui.md": {
+      "blob": "8569004fc7bdc6c871afe212f4cc582411a5142a",
       "kind": "mirror"
     },
     ".agents/session-kinds.json": {
@@ -75,7 +79,7 @@
       "kind": "mirror"
     },
     ".agents/tech/typescript.md": {
-      "blob": "52e2c5a9a952bac592e4d28ddc57db561085e0c4",
+      "blob": "850f944659d171425a799e22917c4cd6cac45062",
       "kind": "mirror"
     },
     ".claude/commands/read-check.md": {
@@ -407,7 +411,7 @@
       "kind": "mirror"
     },
     ".claude/hooks/tests/cases/settings-and-rule-index.sh": {
-      "blob": "0f3c2c1d3d4dfbaadafb6456c4bad8893eb3ddeb",
+      "blob": "904c88181f9fa2f36ab97a901aa8119b939c210b",
       "kind": "mirror"
     },
     ".claude/hooks/tests/cases/stop-parity.sh": {
@@ -503,7 +507,7 @@
       "kind": "generated"
     },
     ".claude/skills/ccweb-prompt/SKILL.md": {
-      "blob": "353759049d98458d9afb9c9137c8edece88f2e76",
+      "blob": "f756754bc8b508b8c0754e39a5d2c4ba2da0125b",
       "kind": "mirror"
     },
     ".claude/skills/ccweb-prompt/reference/decision-log.md": {
@@ -511,7 +515,7 @@
       "kind": "mirror"
     },
     ".claude/skills/ccweb-prompt/reference/mandatory-questions.md": {
-      "blob": "5639b3eb600a7f26a86d193ff08308a3efe3c274",
+      "blob": "e627bf34c15906d5ec7ce10e03a48a15d8677377",
       "kind": "mirror"
     },
     ".claude/skills/ccweb-prompt/reference/spec.md": {
@@ -563,7 +567,7 @@
       "kind": "mirror"
     },
     "AGENTS.md": {
-      "blob": "9bafa41a88d670665f64cd48fffa1a911cb6b39c",
+      "blob": "5bc1905d1b7a04c44239539ae3e0bd3be1bcb2d2",
       "kind": "mirror"
     },
     "docs/common/ci.md": {
