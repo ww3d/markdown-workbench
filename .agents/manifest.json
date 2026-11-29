@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
-  "playbookVersion": "35.2.0",
-  "playbookCommit": "71eb0b95ab2f0bd6c4f83f7dee5e9b43961e419d",
+  "playbookVersion": "35.3.0",
+  "playbookCommit": "edacc72eb30e43fdbf8a33daf4c41b50fdf09579",
   "stacks": [
     "javascript"
   ],
@@ -47,7 +47,7 @@
       "kind": "mirror"
     },
     ".agents/rules/index.json": {
-      "blob": "f0d9cc87dcd9f5f5fe9fca7c56e35d0a787cf95e",
+      "blob": "779851fd85771b1c6494cbfa14aa59d5dae5aeba",
       "kind": "mirror"
     },
     ".agents/rules/pr.md": {
@@ -131,7 +131,7 @@
       "kind": "mirror"
     },
     ".claude/hooks/lib/cut.sh": {
-      "blob": "c9da8ef19bc706c6b66b7746c2cf25964dc1b87c",
+      "blob": "3ebce2eb7a1f9be288342630971b51291ccf2208",
       "kind": "mirror"
     },
     ".claude/hooks/lib/cutlist.sh": {
@@ -227,7 +227,7 @@
       "kind": "mirror"
     },
     ".claude/hooks/restore-compact-state.sh": {
-      "blob": "64ce5b013f1a4255c29c4b09b75b1db8e8db2926",
+      "blob": "db889eaacefd52a07439d31ac18db1aeabcca2b9",
       "kind": "mirror"
     },
     ".claude/hooks/save-compact-state.sh": {
@@ -235,7 +235,7 @@
       "kind": "mirror"
     },
     ".claude/hooks/session-state.sh": {
-      "blob": "6ec08dc4697689f98b8e8b67773e1b3b7ef200a2",
+      "blob": "04edc6bdfc12b9c47a2f47da9b082b41cebf615f",
       "kind": "mirror"
     },
     ".claude/hooks/tests/README.md": {
@@ -270,6 +270,10 @@
       "blob": "aed5e7ac85d9ac79bda2fb7255889da35e66e6d4",
       "kind": "mirror"
     },
+    ".claude/hooks/tests/cases/cut-at-once.sh": {
+      "blob": "ded4971278d2a7320c249c217dd9ae12f18d6758",
+      "kind": "mirror"
+    },
     ".claude/hooks/tests/cases/cut-list.sh": {
       "blob": "f9d418f97e8de9d6f68e217a7fd7936e50e9cfc3",
       "kind": "mirror"
@@ -279,7 +283,7 @@
       "kind": "mirror"
     },
     ".claude/hooks/tests/cases/cut-report.sh": {
-      "blob": "071614b0464add7a8b08dc315812eb1a7108ad34",
+      "blob": "ff3334a4b7fd90f5dda33062add69fda78e57b6e",
       "kind": "mirror"
     },
     ".claude/hooks/tests/cases/guard-kill-background-run.sh": {
@@ -438,6 +442,10 @@
       "blob": "09bfc6a0d49013178ce0c5e365c1a0ed375b341d",
       "kind": "mirror"
     },
+    ".claude/hooks/tests/cut-fixtures.sh": {
+      "blob": "8f0853c6cbeb007673c107a8c7c60c3eaad4b810",
+      "kind": "mirror"
+    },
     ".claude/hooks/tests/fixtures/revive-fork-head.jsonl": {
       "blob": "19c2806771f8ed17636e80eb991092b4f41a5286",
       "kind": "mirror"
@@ -447,7 +455,7 @@
       "kind": "mirror"
     },
     ".claude/hooks/tests/harness.sh": {
-      "blob": "6de94a4258c23ea651b9c5b3c14a34eb1556c46d",
+      "blob": "d5a234454ed4f490ceb2e3ccb5a0081db498f83d",
       "kind": "mirror"
     },
     ".claude/hooks/tests/hook-paths.sh": {
@@ -479,7 +487,7 @@
       "kind": "mirror"
     },
     ".claude/hooks/tests/parity.sh": {
-      "blob": "a60f6c65f7a27f71e5e1764304d70eeb678779f2",
+      "blob": "a40583481422195fffdd457dedf9217ff70b729b",
       "kind": "mirror"
     },
     ".claude/hooks/tests/replay-tmp-guard.sh": {

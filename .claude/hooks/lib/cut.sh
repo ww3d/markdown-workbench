@@ -13,6 +13,9 @@
 # saved (true where the predecessor's check line named a cursor) and history (unreadable where its transcript was
 # not read); restore --none adds none=<reason>. The marker after /clear (restore-compact-state.sh) has cut=clear and
 # the same keys, the session before /clear as predecessor.
+# After a compaction restore-compact-state.sh also writes the cut's line at once (question 2066): cutId and cutAt in
+# the marker give the line the fields cutId, cutAt and transcript, which stand in it before the boundary does; the
+# report that completes the cut takes that line's place.
 # restore-compact-state.sh writes the marker with restore=pending before it reads; where the hook did not run to its
 # end, that stays. A restore that ran out of its budget adds incomplete=<seconds>. Both give the cut the alarm
 # restore-incomplete (ww3d/playbook#750); a pending marker's cut is never done.
@@ -81,6 +84,7 @@ def line($s; $prevAt):
        alarm: ((if $saved then [] else ["not-saved"] end) + (if $hook == "none" then ["silent-cut"] else [] end)
          + (if $s.valve then ["valve"] else [] end) + (if $m and ($mk.incomplete // false) then ["restore-incomplete"] else [] end)),
        notChecked: (if $m then $mk.nc else ["restore"] end)}
+    | if $m then . + ($mk.ids // {}) else . end
     | if $m and ($mk.bal // null) != null then cut_v2($mk.bal) else . end
     | if $mode == "replay" then . + {cwd: $s.cwd} else . end
   end;
@@ -231,26 +235,45 @@ cut_mask() {
 }
 
 # Appends lines to the local file, each with sent false, unless one with the same boundary stands there, whatever its
-# session: a forked transcript carries the boundary's uuid under a new id (ww3d/playbook#750).
+# session: a forked transcript carries the boundary's uuid under a new id (ww3d/playbook#750). A line with a cutId
+# takes the place of the one of that id which is not free yet - the restore hook's line, completed at the turn end -
+# and is dropped where the one standing is free (question 2066).
 cut_append() { # cuts file, lines (one JSON object a line)
   [ -n "$2" ] || return 0
-  local -A seen=()
-  local l k u ch=false keep=""
+  local -A seen=() open=() free=()
+  local l k u id ch=false keep="" old=() out tmp
   if [ -r "$1" ]; then
-    while IFS= read -r k; do [ -z "$k" ] || seen["$k"]=1; done <<< "$(awk '{
-        if (match($0, /"boundaryUuid":"[^"]*"/)) print substr($0, RSTART + 16, RLENGTH - 17) }' "$1" 2>/dev/null)"
+    while IFS=' ' read -r u id k; do
+      [ -n "$u" ] || continue # an empty file gives one empty line, and no array takes an empty key
+      if [ "$id" != - ]; then if [ "$k" = true ]; then free["$id"]=1; else open["$id"]="$u"; fi; fi
+      [ "$u" = - ] || seen["$u"]=1
+    done <<< "$(awk '{ u = "-"; id = "-"
+        if (match($0, /"boundaryUuid":"[^"]*"/)) u = substr($0, RSTART + 16, RLENGTH - 17)
+        if (match($0, /"cutId":"[^"]*"/)) id = substr($0, RSTART + 9, RLENGTH - 10)
+        print u, id, ($0 ~ /"(done|freed)":true/ ? "true" : "false") }' "$1" 2>/dev/null)"
   fi
   while IFS= read -r l; do
     [ -n "$l" ] || continue
-    u=""
+    u=""; id=""
     [[ $l =~ \"boundaryUuid\":\"([^\"]*)\" ]] && u="${BASH_REMATCH[1]}"
-    if [ -n "$u" ]; then [ -z "${seen["$u"]:-}" ] || continue; seen["$u"]=1; fi
+    [[ $l =~ \"cutId\":\"([^\"]*)\" ]] && id="${BASH_REMATCH[1]}"
+    [ -z "$id" ] || [ -z "${free["$id"]:-}" ] || continue
+    # The boundary of the line to be replaced does not count against its successor.
+    if [ -n "$u" ] && [ -n "${seen["$u"]:-}" ] && { [ -z "$id" ] || [ "${open["$id"]:-}" != "$u" ]; }; then continue; fi
+    [ -z "$u" ] || seen["$u"]=1
+    [ -z "$id" ] || [ -z "${open["$id"]:-}" ] || old+=(-e "\"cutId\":\"$id\"")
     keep+="$l"$'\n'
   done <<< "$2"
   [ -n "$keep" ] || return 0
   [ -n "${PLAYBOOK_CARRIER_TEXT_CMD:-}" ] || ch=true
-  printf '%s' "$keep" | jq -c --argjson ch "$ch" '. + {sent: false} | if $ch then .notChecked = ((.notChecked // []) + ["channel"] | unique) else . end' \
-    | tr -d '\r' | cut_mask >> "$1"
+  out="$(printf '%s' "$keep" | jq -c --argjson ch "$ch" '. + {sent: false} | if $ch then .notChecked = ((.notChecked // []) + ["channel"] | unique) else . end' \
+    | tr -d '\r' | cut_mask)"
+  [ -n "$out" ] || return 1
+  if [ ${#old[@]} -eq 0 ]; then printf '%s\n' "$out" >> "$1"; return; fi
+  # Written beside the file and moved over it: the standing line goes only with its successor in place.
+  tmp="$1.new.$$"
+  if { grep -v -F "${old[@]}" "$1"; printf '%s\n' "$out"; } > "$tmp" && mv -f "$tmp" "$1"; then return 0; fi
+  rm -f "$tmp"; return 1
 }
 
 # Tenths of a second since this library was loaded; PLAYBOOK_CUT_CLOCK replaces the clock (a command printing tenths).
@@ -408,7 +431,7 @@ cut_kind_of() { # session -> global cut_kind, unknown where none stands
 # file, then the channel. Needs jq.
 cut_report() { # mode (done|undone|scan), transcript, session, state file, cuts file
   local mode="$1" tx="$2" session="$3" state="$4" cuts="$5" marker="$cut_gate/$3-cut-pending"
-  local free="" d=false u="" c="" ca="" k n s mi=-1 b start mk=null nc inc=false
+  local free="" d=false u="" c="" ca="" k n s mi=-1 b start mk=null nc inc=false ids='{}' cid="" pu=""
   command -v jq >/dev/null 2>&1 || return 2
   # The turn end wrote this marker's line already: it stays only to hold the start of the next save.
   ! { [ -f "$marker" ] && [ "$(cut_marker_get "$marker" reported)" = 1 ]; } || marker=""
@@ -417,11 +440,15 @@ cut_report() { # mode (done|undone|scan), transcript, session, state file, cuts 
     inc="$(cut_incomplete "$marker")"
     # A restore that never ended leaves nothing to be done with.
     ! cut_pending "$marker" || { free=""; d=false; }
+    # What names the restore hook's line to the report that completes it, and to a receiver without a boundary.
+    cid="$(cut_marker_get "$marker" cutId)"
+    [ -z "$cid" ] || ids="$(jq -n -c --arg id "$cid" --arg at "$(cut_marker_get "$marker" cutAt)" \
+      --arg t "$(cut_marker_get "$marker" transcript)" '{cutId: $id, cutAt: $at, transcript: $t}' | tr -d '\r')"
   fi
   if [ -z "$tx" ] || [ ! -r "$tx" ]; then
     if [ "$mode" != scan ] && [ -r "$marker" ]; then
       if [[ $(cut_marker_get "$marker" cut) =~ ^(switch|clear)$ ]]; then cut_append "$cuts" "$(cut_switch "$marker" "" "$session" "$d" "$free")"
-      else cut_append "$cuts" "$(cut_unreadable "$session" "$d" "$inc")"; fi
+      else cut_append "$cuts" "$(cut_unreadable "$session" "$d" "$inc" | jq -c --argjson ids "$ids" '. + $ids' | tr -d '\r')"; fi
     fi
     cut_send "$cuts"
     return 0
@@ -445,17 +472,20 @@ cut_report() { # mode (done|undone|scan), transcript, session, state file, cuts 
     # test `marker: an older boundary is not its own`), so a boundary before `at` is an earlier cut.
     b="$(cut_marker_get "$marker" from)"; [[ $b =~ ^[0-9]+$ ]] || b=0; b=$((b > 20 ? b - 19 : 1))
     local mat; mat="$(cut_marker_get "$marker" at)"; mat="${mat:0:19}"
+    # The boundary the line of this cut holds already is its own, reported or not.
+    [ -z "$cid" ] || [ ! -r "$cuts" ] || pu="$(jq -r --arg id "$cid" 'select(.cutId == $id) | .boundaryUuid // empty' "$cuts" 2>/dev/null | tr -d '\r' | tail -n 1)"
     for k in "${!cut_bl[@]}"; do
-      if [ "$k" -ge "$reported" ] && [ "${cut_bl[$k]}" -ge "$b" ] && { [ -z "$mat" ] || [[ ! ${cut_bt[$k]:0:19} < $mat ]]; }; then mi=$k; break; fi
+      if { [ "$k" -ge "$reported" ] || [ "${cut_bu[$k]}" = "$pu" ]; } && [ "${cut_bl[$k]}" -ge "$b" ] && { [ -z "$mat" ] || [[ ! ${cut_bt[$k]:0:19} < $mat ]]; }; then mi=$k; break; fi
     done
     if [ "$mi" -ge 0 ]; then
       local rf h=0 boxes=null bal=null needs
       rf="$(cut_marker_get "$marker" restore)"; h="$(cut_marker_get "$marker" stopHolds)"; [[ $h =~ ^[0-9]+$ ]] || h=0
       needs="$(cut_needs "$marker" "${cut_bt[$mi]}" "$session")"
       nc='[]'; if [ -n "$rf" ] && [ -r "$rf" ]; then boxes="$(cut_boxes "$rf")"; bal="$(cut_balance "$rf")"; else nc='["restore"]'; fi
-      mk="{\"free\":\"$free\",\"done\":$d,\"boxes\":$boxes,\"bal\":$bal,\"holds\":$h,\"needs\":$needs,\"nc\":$nc,\"incomplete\":$inc}"
+      mk="{\"free\":\"$free\",\"done\":$d,\"boxes\":$boxes,\"bal\":$bal,\"holds\":$h,\"needs\":$needs,\"nc\":$nc,\"incomplete\":$inc,\"ids\":$ids}"
     else
-      cut_append "$cuts" "$(cut_unreadable "$session" "$d" "$inc" | jq -c '.alarm -= ["transcript-unreadable"] | .notChecked = ["boundary"]' | tr -d '\r')"
+      cut_append "$cuts" "$(cut_unreadable "$session" "$d" "$inc" \
+        | jq -c --argjson ids "$ids" '.alarm -= ["transcript-unreadable"] | .notChecked = ["boundary"] | . + $ids' | tr -d '\r')"
     fi
   fi
   start=$s; [ "$mi" -lt 0 ] || [ "$mi" -ge "$start" ] || start=$mi

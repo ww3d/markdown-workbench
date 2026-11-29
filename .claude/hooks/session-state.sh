@@ -16,7 +16,8 @@
 #                 (one level) and the text of PLAYBOOK_CARRIER_TEXT_CMD form the haystack.
 #   --transcript  default: the marker's transcript, else <CLAUDE_CODE_SESSION_ID>.jsonl under ~/.claude/projects/*/
 #   --session     default: CLAUDE_CODE_SESSION_ID
-#   --undone      report the standing marker as a line with done false (restore-compact-state.sh, before a new one)
+#   --undone      report the standing marker as a line with done false (restore-compact-state.sh: at once after a
+#                 compaction, and a marker left over before a new one)
 #   --replay      one line per main-thread compaction of each transcript on stdout, from the transcript alone;
 #                 writes nothing (what needs the restore file stands in notChecked)
 #   --from        restore: the carrier whose "## Hand-back" (else body) holds the predecessor's check line
@@ -72,7 +73,7 @@ set -uo pipefail
 # shellcheck source=SCRIPTDIR/lib/cut.sh
 . "${BASH_SOURCE[0]%/*}/lib/cut.sh"
 
-usage() { sed -n '7,27p' "$0" | sed 's/^# \{0,1\}//'; }
+usage() { sed -n '7,28p' "$0" | sed 's/^# \{0,1\}//'; }
 cmd="${1:-}"
 case "$cmd" in save|report|restore) shift ;; *) usage >&2; exit 2 ;; esac
 carriers=(); transcript=""; session="${CLAUDE_CODE_SESSION_ID:-}"; undone=""; from=""; pred=""; none=""; none_set=""
