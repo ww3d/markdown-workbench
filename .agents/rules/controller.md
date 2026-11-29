@@ -41,7 +41,7 @@ Additive, for a controller session that orchestrates workers; no rule of `.agent
 - At its `rotateAt` mark a kind acts by its `atMark`. `compact`: it saves
   (`bash .claude/hooks/session-state.sh save` until exit 0, the check line at its carrier, "Gesichert" to
   its owner, `.agents/rules/pr.md` § "Session Traffic") and compacts instead of being handed over;
-  where its tool does not trigger `/compact` (the places bg, hl and web), it reports `net` after
+  where its tool cannot trigger `/compact`, it reports `net` after
   saving, works on and saves again at the second notice. `rotate`: it saves and is handed over — a
   working session writes a handover into its PR body, the design session into its tracking issue, the
   research session into the issue of its order, the review session as a comment on the PR —; it
@@ -182,10 +182,9 @@ travels verbatim with the start until it does.
 
 ## Modes
 
-A mode is named after who decides, never after where the session runs (maintainer 2026-11-19T0008Z, 0019Z,
-2026-11-20T0034Z). Two switches: `design=auto|page|live` — the controller decides / the maintainer on the
+A mode is named after who decides, never after where the session runs. Two switches: `design=auto|page|live` — the controller decides / the maintainer on the
 question channel / the maintainer in the window — and `review=auto|live` — the controller / the maintainer in
-the window. Review depth stays the line `Review-Mode: once|light|soft|hard v4`. Default: `design=page review=auto` with `Review-Mode: once` (maintainer 2026-11-20T0050Z). The former `lite` is `design=live review=live`; a controller running
+the window. Review depth stays the line `Review-Mode: once|light|soft|hard v4`. Default: `design=page review=auto` with `Review-Mode: once`. The former `lite` is `design=live review=live`; a controller running
 with `lite` keeps its line.
 
 - **`design=live`** — the maintainer decides in the window, whether he or the controller started the round. With
@@ -195,12 +194,11 @@ with `lite` keeps its line.
   sub-question: one design session, one question on the question channel, many sub-questions. Underneath stands
   the full, technical design round, not capped in number or depth; only for him the questions are simplified, in
   everyday words and summed up. Question, choice and follow-up work as in a live round; nothing is committed
-  before his answer (maintainer 2026-11-15T2324Z, 2026-11-16T0030Z, 0042Z).
+  before his answer.
 - **`design=auto`** — the controller decides; in the same move each of its decisions stands as an unread
   sub-question of the round's one question on the question channel, entered as the decision taken on his behalf
   in the form the channel has for it, never only as a recommendation; it shows that it is already decided and
-  what; there he may change it, decide otherwise or ask back, and that then holds (maintainer 2026-11-19T0001Z,
-  0020Z).
+  what; there he may change it, decide otherwise or ask back, and that then holds.
 
 Every round keeps its ledger file as `ccweb-prompt` and `pr-poll-review` say.
 

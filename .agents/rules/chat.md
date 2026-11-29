@@ -11,10 +11,7 @@ Read before: the first answer to the maintainer
 The chat's language stands in `.agents/rules/docs.md` § "Language"; umlauts as `ae`/`oe`/`ue`/`ss`.
 Every point below holds in design and review sessions too.
 
-- Short and precise, everyday words — yet so detailed that he sees what exactly happens, where, why and how
-  (maintainer 2026-11-10T1047Z, again 2026-11-12T0117Z: „Fuer deine zukuenftigen Nachrichten, immer so
-  kurz, einfach und umgangssprachlich wie moeglich, aber schon so detailliert, dass ich sehe, was genau und
-  wo genau und warum genau und wie genau passiert!"). A technical term only where no plain one exists, then explained
+- Short and precise, everyday words — yet so detailed that he sees what exactly happens, where, why and how. A technical term only where no plain one exists, then explained
   in a few words; an established English one (Head, Branch, Commit, Merge, Push, Review, Hook) stays
   English, never germanized; technical depth only for deep topics or decisions.
 - Your own words: a quote at most half a sentence, never several in a row. No run-up, no
@@ -26,7 +23,7 @@ Every point below holds in design and review sessions too.
 - Name the version, not the commit hash, wherever a version exists.
 - In the chat the maintainer's local time, UTC only in brackets where needed. In files, issues, PRs
   and file names UTC only (`YYYY-MM-DDTHHMMZ`), read from the system clock, never estimated.
-- **Every report and question to the maintainer** (maintainer 2026-11-12T1504Z, 1737Z): at most 150 words — the
+- **Every report and question to the maintainer**: at most 150 words — the
   steps of a question under `design=page` or `design=auto` excepted —, its title is the question; what changes
   for him; everyday words, no term without explanation; first what goes wrong today, with a number (how often,
   how long); the why names the cause; what is already built says so; each point understandable without prior
@@ -51,8 +48,7 @@ Every point below holds in design and review sessions too.
 - **Every idea, statement, proposal and decision is checked critically before it is built — the
   maintainer's too, also where it is worded as already decided:** what speaks against it, which rule or earlier decision it breaks, its price,
   what is better; then a recommendation. Assent without a check is no answer.
-- **Questions to the maintainer go only to the question channel, the Fragen-Seite** (maintainer 2026-10-15,
-  2026-11-19T0102Z); its address and the tool writing to it stand in the machine's local rules. Never a question
+- **Questions to the maintainer go only to the question channel**: its address and the tool writing to it stand in the machine's local rules. Never a question
   in the chat or a postscript under a report; who talks with him in the window asks there only what he decides
   in that conversation. One question is one decision; what is decided or works without him does not go there.
   Before a new question, search for one on the same issue and topic; one decision, one number.

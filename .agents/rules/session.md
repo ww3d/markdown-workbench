@@ -13,7 +13,7 @@ in the answer to it — mid-chat too —, with the current version.
 
 **After a compaction or a `/clear`, read the restore file in full before the next step**
 (`.agent/state/<session>-restore.md`, written by the restore hook; it comes before the summary), and the session's
-start order where one stands (`.agent/brief.md`); a successor after a switch reads its restore file the same way.
+start order where its tool keeps one; a successor after a switch reads its restore file the same way.
 Where the tool that started it left the file `.agent/succession.json` naming the predecessor, the start writes the
 restore file itself and locks the session until it is read; without that file the successor runs `bash
 .claude/hooks/session-state.sh restore --from <carrier>` itself. Where the predecessor did not save, the file is

@@ -5,9 +5,8 @@ check question "scalable" of `.agents/rules/audit.md` § "Design Round". Sources
 
 ## UI
 
-Origin: research file `state/sicherung/2026-11-16-ui-pflichtfragen.md` of the orchestrator's instance (57 sources,
-2026-11-15 to 2026-11-17), gaps on boards and community closed by
-the research round of ww3d/playbook#666; accepted by the maintainer 2026-11-17.
+Origin: the research for ww3d/playbook#666 (57 sources, 2026-11-15 to 2026-11-17), gaps on boards and community closed
+by its research round.
 
 ### A Layout
 
@@ -97,8 +96,7 @@ the research round of ww3d/playbook#666; accepted by the maintainer 2026-11-17.
 
 ## Data
 
-Origin: research file `state/sicherung/2026-11-18T2358Z-daten-pflichtfragen.md` of the orchestrator's instance (57
-sources, 2026-11-18 to 2026-11-19); accepted by the maintainer 2026-11-19T0137Z. "Data" is everything that holds or
+Origin: the research for ww3d/playbook#666 (57 sources, 2026-11-18 to 2026-11-19). "Data" is everything that holds or
 moves data: database, file, blob, cache, sync, import, export, backup, message. 37 questions in 9 groups.
 
 ### D Model, format, schema
