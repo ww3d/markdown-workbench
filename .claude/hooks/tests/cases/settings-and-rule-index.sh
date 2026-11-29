@@ -83,8 +83,8 @@ for sf in "$repo_root/.claude/settings.json" "$repo_root/templates/root/.claude/
   sv="$(jq -r '[.hooks.PreCompact[]? | .hooks[].command? | select(test("save-compact-state\\.sh\"$"))] | length' "$sf")"
   rs="$(jq -r '[.hooks.SessionStart[]? | select(.matcher == "compact|clear|startup") | .hooks[].command? | select(test("restore-compact-state\\.sh\"$"))] | length' "$sf")"
   rse="$(jq -r '[.hooks.SessionEnd[]? | select(.matcher == "clear") | .hooks[].command? | select(test("restore-compact-state\\.sh\"$"))] | length' "$sf")"
-  ban="$(jq -r '[.hooks.Stop[]? | .hooks[] | select(.asyncRewake != true) | .command? | select(test("block-announce-end\\.sh\"$"))] | length' "$sf")"
-  brw="$(jq -r '[.hooks.Stop[]? | .hooks[] | select(.asyncRewake == true and (.command | test("block-announce-end\\.sh\" --rewake$"))) | .timeout] | first // "unset"' "$sf")"
+  ban="$(jq -r '[.hooks.Stop[]? | .hooks[] | select(.asyncRewake != true and ((.command // "") | endswith("/.claude/hooks/bin/pb-hook")) and .args == ["announce"])] | length' "$sf")"
+  brw="$(jq -r '[.hooks.Stop[]? | .hooks[] | select(.asyncRewake == true and ((.command // "") | endswith("/.claude/hooks/bin/pb-hook")) and .args == ["announce", "--rewake"]) | .timeout] | first // "unset"' "$sf")"
   c="$(jq -r '.cleanupPeriodDays // "unset"' "$sf")"
   ic="$(jq -r '.idleCompaction | if . == null then "unset" else "\(type):\(.)" end' "$sf")"
   m="$(jq -r '.hooks.PreToolUse[0].matcher' "$sf")"
@@ -101,8 +101,8 @@ for sf in "$repo_root/.claude/settings.json" "$repo_root/templates/root/.claude/
   expect "$label registers save-compact-state.sh on PreCompact" 1 "$sv"
   expect "$label registers restore-compact-state.sh on compact, clear and startup" 1 "$rs"
   expect "$label registers restore-compact-state.sh on SessionEnd clear" 1 "$rse"
-  expect "$label registers block-announce-end.sh on Stop" 1 "$ban"
-  expect "$label registers the wake entry of block-announce-end.sh on Stop as asyncRewake, timeout past 600 s" 660 "$brw"
+  expect "$label registers pb-hook announce on Stop" 1 "$ban"
+  expect "$label registers the wake entry of pb-hook announce on Stop as asyncRewake, timeout past 600 s" 660 "$brw"
   expect "$label sets cleanupPeriodDays"                      180 "$c"
   expect "$label turns idleCompaction off"                    boolean:false "$ic"
 done
@@ -123,9 +123,7 @@ SessionStart/restore-compact-state.sh
 SessionEnd/restore-compact-state.sh
 PreCompact/save-compact-state.sh
 UserPromptExpansion/require-rule-read.sh
-Stop/place-pb-copy.sh
-Stop/block-announce-end.sh
-Stop/block-announce-end.sh --rewake'
+Stop/place-pb-copy.sh'
 for sf in "$repo_root/.claude/settings.json" "$repo_root/templates/root/.claude/settings.json"; do
   expect "${sf#"$repo_root"/}: every entry sources its hook, arguments after the file" "$sf_want" "$(sf_form "$sf")"
 done

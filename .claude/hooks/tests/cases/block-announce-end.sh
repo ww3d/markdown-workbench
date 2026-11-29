@@ -70,6 +70,7 @@ BLOCK|de-follows|Bericht folgt.
 ALLOW|de-report-head|Jetzt geprueft: alle drei Controller haben sie erhalten.
 BLOCK|de-dann-wird|Dann wird das Muster angepasst und gegen alle Saetze neu gemessen.
 BLOCK|de-danach-kommt|Danach kommt sofort der naechste Punkt.
+ALLOW|de-ligature-no-letter|Ich ﬁnde das gleich.
 ALLOW|de-waits|Als Naechstes warte ich auf die Freigabe.
 ALLOW|de-negation|Ich werde das nicht tun.
 ALLOW|de-report|Ich habe den Lauf jetzt neu gestartet.
@@ -267,6 +268,8 @@ expect 'announce: a payload that is no JSON - no output, exit 0' "0:" "$rc:$out"
 expect 'announce: a half last line is skipped, the message before it still counts' BLOCK "$(ba_run "$ba_dir/half.jsonl")"
 { ba_user; ba_msg m1 'Erledigt.'; printf '{"type":"assistant","message":{"id":"m2","content":[{"type":"text","text":"Ich werde'; } > "$ba_dir/half-clean.jsonl"
 expect 'announce: an announcement only in the half last line is not read' ALLOW "$(ba_run "$ba_dir/half-clean.jsonl")"
+# pb-hook starts no jq, so a replay cannot compare a call with a failing one.
+export PLAYBOOK_PARITY_SKIP=1
 cat > "$stub/jq" <<STUB
 #!/usr/bin/env bash
 exit 2
@@ -276,6 +279,7 @@ js "$ba_dir/de-next.jsonl"
 out="$(printf '{"transcript_path":%s,"stop_hook_active":false}\n' "$REPLY" | PATH="$stub:$PATH" bash "$announce" 2>&1)"; rc=$?
 expect 'announce: jq failing everywhere - no output, exit 0' "0:" "$rc:$out"
 rm -f "$stub/jq"
+unset PLAYBOOK_PARITY_SKIP
 
 # A native Windows program cannot open the /proc/<pid>/fd path Git Bash hands it for a process substitution
 # "<(...)", and a hook built on one ends with exit 0 without a word (ww3d/playbook#502). No generic hook may use one.
@@ -285,6 +289,32 @@ expect 'hooks: no process substitution, a native Windows tool cannot open its /p
 ps_out="$(printf '%s\n' '{"last_assistant_message":"Als Naechstes baue ich die Tests.","stop_hook_active":false}' | bash "$announce" 2>&1)"
 ps_reason="$(printf '%s' "$ps_out" | jq -r 'select(.decision == "block") | .reason' 2>/dev/null)"
 check_contains 'announce: the block JSON carries the quoted sentence' 'Als Naechstes baue ich die Tests' "$ps_reason"
+
+# pb-hook announce matches with src/pb-hook/src/announce/patterns.tsv (ww3d/playbook#734): every pattern there stands
+# in this hook byte for byte, as bash quotes it or as a jq string inside bash.
+pt_script="$(<"$announce")"; pt_script="${pt_script//$'\r'/}"
+pt_bs=$'\\'; pt_sq="'"; pt_in_sq="'\"'\"'"; pt_jq_sq="'\\''"; pt_rows=0; pt_missing=""
+# act, evact and nbcond are built from other patterns: the hook's own assignments answer for them.
+pt_built() { # name -> global REPLY: the value the hook gives it
+  # shellcheck disable=SC2034 # eval sets them and ${!1} reads one
+  local line V ADV cond aux act evact nbcond
+  while IFS= read -r line; do
+    case "$line" in V=* | ADV=* | cond=* | aux=* | act=* | evact=* | nbcond=*) eval "$line" ;; esac
+  done <<< "$pt_script"
+  REPLY="${!1}"
+}
+while IFS=$'\t' read -r pt_name pt_pattern; do
+  [ -n "$pt_name" ] || continue
+  pt_pattern="${pt_pattern%$'\r'}"; pt_rows=$((pt_rows + 1))
+  case "$pt_name" in
+    act | evact | nbcond) pt_built "$pt_name"; [ "$REPLY" = "$pt_pattern" ] || pt_missing+="$pt_name "; continue ;;
+  esac
+  pt_jq="${pt_pattern//"$pt_bs"/"$pt_bs$pt_bs"}"; pt_jq="${pt_jq//\"/"$pt_bs"\"}"; pt_jq="${pt_jq//"$pt_sq"/"$pt_jq_sq"}"
+  has_text "$pt_pattern" "$pt_script" || has_text "${pt_pattern//"$pt_sq"/"$pt_in_sq"}" "$pt_script" ||
+    has_text "$pt_jq" "$pt_script" || pt_missing+="$pt_name "
+done < "$hooks/../../src/pb-hook/src/announce/patterns.tsv"
+expect 'patterns.tsv: its rows were read' yes "$([ "$pt_rows" -ge 56 ] && echo yes || echo "$pt_rows")"
+expect 'patterns.tsv: every pattern stands in the hook byte for byte' '' "$pt_missing"
 
 # Mutation probes (.agents/rules/pr.md § "Test Runs"): each mutant must turn its case red.
 # The mutants sit outside the hooks folder: they find lib/tempdir.sh beside them, as the hook does.
@@ -447,10 +477,13 @@ expect 'rewake: it wakes a hit at most once (no pending line left)' '0:' "$(ba_w
 
 # The wake entry may start before the synchronous one has written its line (empty or missing log at the start).
 rm -f "$ba_log"
+# A race of two entries, which a replay cannot repeat.
+export PLAYBOOK_PARITY_SKIP=1
 ( sleep 1; ba_sync cli '' s-rw >/dev/null ) &
 err="$(ba_ev "$rw_text" s-rw "$rw_t" | CLAUDE_CODE_ENTRYPOINT=cli ANNOUNCE_REWAKE_SECONDS=3 ANNOUNCE_REWAKE_POLL=1 TMPDIR="$ba_tmp" bash "$announce" --rewake 2>&1 >/dev/null)"; rc=$?
 wait
 expect 'rewake: a log still missing at the start does not stop the wake' '2:rewoken' "$rc:$(ba_last .outcome)"
+unset PLAYBOOK_PARITY_SKIP
 rm -f "$ba_log"
 
 rm -f "$ba_log"; ba_sync cli '' s-rw >/dev/null
@@ -539,6 +572,24 @@ rm -f "$ba_off"
 { ba_hitline woken 5; ba_hitline rewoken 5; ba_hitline false 5; } > "$ba_log"
 out="$(TMPDIR="$ba_tmp" bash "$announce" --stats </dev/null 2>&1)"
 expect 'stats: woken and rewoken have their own columns' 'line 5: 3 0 1 0 1 1 0 0' "$(ba_stat_lines "$out")"
+rm -f "$ba_log"
+
+# Files read in their exact form, and what stays where a log is rewritten or cannot be summed up.
+printf '01\n' > "$ba_off"
+expect 'learn: a number with a leading zero switches no line off' BLOCK "$(TMPDIR="$ba_tmp" ba_run "$ba_dir/rw-line1.jsonl")"
+rm -f "$ba_off" "$ba_log"; printf '+24\n' > "$ba_tmp/claude-rule-gate/announce-learn.count"
+ba_stop "$(ba_ev 'Als Naechstes baue ich die Doku.' s-plus)" >/dev/null
+expect 'learn: a count that is no plain number starts again at 1' 1 "$(tr -d '\r\n' < "$ba_tmp/claude-rule-gate/announce-learn.count")"
+rm -f "$ba_tmp/claude-rule-gate/announce-learn.count"
+{ printf '%s\n' "$ba_fill" '{"ts":"2000-01-01T00:00:00Z","session_id":"s-old","outcome":"pending","hits":[]}'
+  for ((ba_i = 0; ba_i < 1998; ba_i++)); do printf '%s\n' "$ba_fill"; done; } > "$ba_log"
+ba_stop "$(ba_ev 'Als Naechstes baue ich die Doku.' s-cap)" >/dev/null
+expect 'log: the cap labels no waiting line stale' '2000 pending' \
+  "$(wc -l < "$ba_log" | tr -d ' ') $(head -n 1 "$ba_log" | jq -r '.outcome' | tr -d '\r')"
+printf '%s\n' '{"ts":"2999-01-01T00:00:00Z","session_id":"a","outcome":"real","hits":["x"]}' > "$ba_log"
+out="$(TMPDIR="$ba_tmp" bash "$announce" --stats </dev/null 2>&1)"
+expect 'stats: hits of another form give the head, then what failed' '2:1:1' \
+  "$(ba_nl "$out"):$(ba_yes has_text '1 hits in the announce log' "$out"):$(ba_yes has_text 'could not be read' "$out")"
 rm -f "$ba_log"
 
 finish
