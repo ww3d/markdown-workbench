@@ -55,11 +55,12 @@ jqc() { MSYS2_ARG_CONV_EXCL='*' jq -cn "$@"; }
 # require-receipt.sh: a Stop whose receipt marks files read that the record does not show (a missing
 # receipt alone leaves no output, ww3d/playbook#435).
 t="$fix/c1-receipt.jsonl"
+use_receipt_proj
 PAR_SETUP='mkdir -p "$pd/claude-rule-gate"; : > "$pd/claude-rule-gate/par-rc-recorder.on"' \
 parity require-receipt "$stop" \
   "$(jqc --arg t "$t" '{transcript_path: $t, session_id: "par-rc", hook_event_name: "Stop", stop_hook_active: false}')" \
   "$(stop_in "$t" false par-rc Stop)" \
-  CLAUDE_PROJECT_DIR="$repo_root"
+  CLAUDE_PROJECT_DIR="$receipt_proj"
 
 # require-rule-read.sh: a command whose rule file was not read.
 c='gh issue create --title "a \"b\"" --body $(cat x)'

@@ -242,6 +242,12 @@ chk_kill() { # label, expected (deny|allow), tool, command [reason fragment]
   if [ -n "${5:-}" ]; then check_contains "$1: reason" "$5" "$out"; fi
 }
 
+# require-receipt.sh reads its project's open tick lists and state: a project in the section's own folder, holding the
+# rule files a receipt line is mapped to, so the state of the checkout decides no case (ww3d/playbook#750).
+use_receipt_proj() { # -> global receipt_proj
+  receipt_proj="$fix/receipt-proj"; mkdir -p "$receipt_proj/.agents"; cp -R "$repo_root/.agents/rules" "$receipt_proj/.agents/"
+}
+
 # save-compact-state.sh / restore-compact-state.sh and the lock after a compaction.
 cs_tmp="$fix/cs-tmp"; cs_gate="$cs_tmp/claude-rule-gate"; mkdir -p "$cs_gate"
 save_event() { # session, transcript, [cwd, default the repo root] -> a PreCompact payload
