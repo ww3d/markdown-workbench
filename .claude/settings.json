@@ -121,8 +121,10 @@
         "hooks": [
           {
             "type": "command",
-            "shell": "bash",
-            "command": "[ -f \"${CLAUDE_PROJECT_DIR}/.claude/hooks/block-announce-end.sh\" ] || exit 0; [ -n \"$BASH_VERSION\" ] || exec bash \"${CLAUDE_PROJECT_DIR}/.claude/hooks/block-announce-end.sh\"; . \"${CLAUDE_PROJECT_DIR}/.claude/hooks/block-announce-end.sh\"",
+            "command": "${CLAUDE_PROJECT_DIR}/.claude/hooks/bin/pb-hook",
+            "args": [
+              "announce"
+            ],
             "timeout": 30
           }
         ]
@@ -131,8 +133,11 @@
         "hooks": [
           {
             "type": "command",
-            "shell": "bash",
-            "command": "[ -f \"${CLAUDE_PROJECT_DIR}/.claude/hooks/block-announce-end.sh\" ] || exit 0; [ -n \"$BASH_VERSION\" ] || exec bash \"${CLAUDE_PROJECT_DIR}/.claude/hooks/block-announce-end.sh\" --rewake; . \"${CLAUDE_PROJECT_DIR}/.claude/hooks/block-announce-end.sh\" --rewake",
+            "command": "${CLAUDE_PROJECT_DIR}/.claude/hooks/bin/pb-hook",
+            "args": [
+              "announce",
+              "--rewake"
+            ],
             "timeout": 660,
             "asyncRewake": true
           }

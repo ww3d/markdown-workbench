@@ -13,6 +13,9 @@ if ! box="$(PATH="$own" mktemp -d "$PARITY_CORPUS/XXXXXXXX")"; then
   exec "$BASH" "$PARITY_REAL/$name" "$@"
 fi
 PATH="$own" cat > "$box/input"
+# The switches of the call, one per line.
+: > "$box/args"
+for a in "$@"; do echo "$a" >> "$box/args"; done
 gate="${TMPDIR:-${TMP:-${TEMP:-}}}"
 if [ -n "$gate" ] && [ -d "$gate/claude-rule-gate" ]; then PATH="$own" cp -R "$gate/claude-rule-gate" "$box/gate"; fi
 {
@@ -22,7 +25,7 @@ if [ -n "$gate" ] && [ -d "$gate/claude-rule-gate" ]; then PATH="$own" cp -R "$g
     case "$v" in
       PLAYBOOK_* | GUARD_* | CLAUDE_PROJECT_DIR | CLAUDE_CODE_REMOTE | CLAUDE_CODE_SESSION_ID | CLAUDE_CONFIG_DIR | \
         CLAUDE_JOB_DIR | CLAUDE_CODE_AUTO_COMPACT_WINDOW | CLAUDE_AUTOCOMPACT_PCT_OVERRIDE | \
-        CLAUDE_CODE_DISABLE_1M_CONTEXT | SS_FORGE | STATE_CACHE_DIR | TICKS_* | GH_DOUBLE_WORLD | ANTHROPIC_MODEL | PB_HOOK_CALLER | TMPDIR | TMP | TEMP | PATH) printf 'export %s=%q\n' "$v" "${!v}" ;;
+        CLAUDE_CODE_DISABLE_1M_CONTEXT | SS_FORGE | STATE_CACHE_DIR | TICKS_* | GH_DOUBLE_WORLD | ANTHROPIC_MODEL | CLAUDE_CODE_ENTRYPOINT | ANNOUNCE_* | PB_HOOK_CALLER | TMPDIR | TMP | TEMP | PATH) printf 'export %s=%q\n' "$v" "${!v}" ;;
     esac
   done
 } > "$box/env"

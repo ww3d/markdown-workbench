@@ -13,6 +13,7 @@ matches() { # hook, tool
     guard-shared-tmp.sh) [[ $2 =~ ^(Bash|PowerShell|Write|Edit|NotebookEdit)$ ]] ;;
     record-rule-read.sh) [[ $2 == Read ]] ;;
     remind-before-compact.sh) true ;;
+    block-announce-end.sh) true ;;
     *) false ;;
   esac
 }
@@ -22,7 +23,7 @@ stage_run() { # box, stage, command... -> runs it on the box's input, markers an
   rm -rf "$stage/tmp" "$stage/log"; mkdir -p "$stage/tmp" "$stage/log"
   if [ -d "$box/gate" ]; then cp -R "$box/gate" "$stage/tmp/claude-rule-gate"; fi
   (
-    for v in $(compgen -e); do case "$v" in CLAUDE_* | PLAYBOOK_* | GUARD_* | SS_* | STATE_CACHE_DIR | TICKS_* | GH_DOUBLE_WORLD | ANTHROPIC_MODEL | PB_HOOK_CALLER | TMPDIR | TMP | TEMP) unset "$v" ;; esac; done
+    for v in $(compgen -e); do case "$v" in CLAUDE_* | PLAYBOOK_* | GUARD_* | SS_* | STATE_CACHE_DIR | TICKS_* | GH_DOUBLE_WORLD | ANTHROPIC_MODEL | ANNOUNCE_* | PB_HOOK_CALLER | TMPDIR | TMP | TEMP) unset "$v" ;; esac; done
     # shellcheck source=/dev/null
     . "$box/env" 2>/dev/null
     if [ -n "${PARITY_BASH:-}" ]; then export CLAUDE_CODE_GIT_BASH_PATH="${CLAUDE_CODE_GIT_BASH_PATH:-$PARITY_BASH}"; fi
@@ -89,7 +90,16 @@ effects() { # stage
   }' | LC_ALL=C sort
 }
 answer() { # output files... -> event, decision, reasons, hints and messages as one object
-  cat "$@" | jq -s -c '{
+  # The announcement check also answers in plain text (--stats, --learn) and with a top-level decision: its whole
+  # output counts, JSON with its keys sorted.
+  if [ "$PARITY_ENTRY" = announce ]; then
+    local whole sorted
+    whole="$(cat "$@" | tr -d '\r')"
+    if sorted="$(jq -Sce . <<<"$whole" 2>/dev/null)"; then whole="${sorted//$'\r'/}"; fi
+    printf '%s' "$whole"
+    return 0
+  fi
+  cat "$@" |jq -s -c '{
     events: ([.[].hookSpecificOutput | objects | .hookEventName] | unique),
     said: any(.[]; has("systemMessage")),
     deny: any(.[]; .hookSpecificOutput.permissionDecision == "deny"),
@@ -113,8 +123,9 @@ replay() { # box, stage, program -> 0 where both sides agree, else both on stdou
   # The hooks share the markers, so each starts from what the one before left, as in one session.
   cat > "$stage/chain.sh" <<'EOF'
 input="$(cat; printf .)"; real="$1"; out="$2"; shift 2
+args=(); [ ! -s "${PARITY_ARGS:-}" ] || mapfile -t args < "$PARITY_ARGS"
 for g in "$@"; do
-  printf '%s' "${input%.}" | "$BASH" "$real/$g" > "$out/$g.out" 2>> "$out/err" || { c=$?; [ "$c" = 2 ] || echo "$g $c" >> "$out/failed"; echo "$c" >> "$out/codes"; }
+  printf '%s' "${input%.}" | "$BASH" "$real/$g" "${args[@]}" >"$out/$g.out" 2>> "$out/err" || { c=$?; [ "$c" = 2 ] || echo "$g $c" >> "$out/failed"; echo "$c" >> "$out/codes"; }
 done
 EOF
   local run=()
@@ -123,7 +134,10 @@ EOF
     if [ -z "$tool" ] || matches "$g" "$tool"; then run+=("$g"); fi
   done
   [ -z "$state" ] || keep_state "$state" "$stage"
-  stage_run "$box" "$stage" "$starter" "$stage/chain.sh" "$PARITY_REAL" "$stage/out" "${run[@]}"
+  # The switches of the call go to both sides.
+  local args=()
+  [ ! -s "$box/args" ] || mapfile -t args < "$box/args"
+  PARITY_ARGS="$box/args" stage_run "$box" "$stage" "$starter" "$stage/chain.sh" "$PARITY_REAL" "$stage/out" "${run[@]}"
   [ -z "$state" ] || put_back_state "$state" "$stage"
   grep -qx 2 "$stage/out/codes" 2>/dev/null && rc=2
   # In the order pb-hook joins them.
@@ -136,7 +150,7 @@ $(effects "$stage")"
   if [ "$PARITY_ENTRY" != pre-tool ] &&[ -s "$stage/out/failed" ]; then scripts+=$'\n'"$(cat "$stage/out/failed")"; fi
   # A case may narrow PATH until it holds no bash. The hooks one by one start by their full path, so pb-hook is
   # named the same one.
-  rc=0; PARITY_BASH="$starter" stage_run "$box" "$stage" "$3" "$PARITY_ENTRY" > "$stage/pb.out" 2> "$stage/pb.err" || rc=$?
+  rc=0; PARITY_BASH="$starter" stage_run "$box" "$stage" "$3" "$PARITY_ENTRY" "${args[@]}" > "$stage/pb.out" 2> "$stage/pb.err" || rc=$?
   [ -z "$state" ] || put_back_state "$state" "$stage"
   pb="rc=$rc $(answer "$stage/pb.out")
 $(cat "$stage/pb.err")

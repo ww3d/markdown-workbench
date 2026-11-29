@@ -17,6 +17,7 @@
 #   stop       compares as post-tool does, with the same share; a project's state folder is put back between the
 #              sides, and a call whose project lies outside the run's folder and keeps a state is skipped: run it in a
 #              checkout without .agent/state to compare those too.
+#   announce   compares as post-tool does, with the same share; each call goes to both sides with its switches.
 # shellcheck source=SCRIPTDIR/harness.sh
 . "$(dirname "${BASH_SOURCE[0]}")/harness.sh"
 
@@ -59,7 +60,19 @@ require-rule-read-compact-lock.sh require-rule-read-receipt.sh harness-parity.sh
     silent="read-confirm ticks-bare-guard require-rule-read-receipt"
     # A transcript of an unknown shape, in the call's own folder: the script answers it.
     mutation='"hook_event_name":"Stop","transcript_path":"t.jsonl"' ;;
-  *) echo "usage: parity.sh pre-tool|post-tool|stop [section ...]" >&2; exit 2 ;;
+  announce)
+    files="block-announce-end.sh"
+    case_files="block-announce-end.sh harness-parity.sh settings-and-rule-index.sh"
+    at_call=yes
+    if [ -n "${PARITY_WORK:-}" ]; then echo "PARITY_WORK is for pre-tool only" >&2; exit 2; fi
+    case "${OSTYPE:-}" in
+      msys* | cygwin*)
+        if [ $# -eq 0 ] && [ -z "${PARITY_FULL:-}" ]; then export PARITY_PART="${PARITY_PART:-1/5}"; fi ;;
+    esac
+    # This case only reads the settings files.
+    silent="settings-and-rule-index"
+    mutation='"hook_event_name":"Stop","last_assistant_message":"Als Naechstes baue ich die Doku."' ;;
+  *) echo "usage: parity.sh pre-tool|post-tool|stop|announce [section ...]" >&2; exit 2 ;;
 esac
 case "${OSTYPE:-}" in
   msys* | cygwin*) program="${PB_HOOK_BIN:-$hooks/bin/win-x64/pb-hook.exe}" ;;
