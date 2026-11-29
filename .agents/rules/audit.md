@@ -46,6 +46,7 @@ script, count the merged PRs since the commit the latest audit names and check (
   the state audit carries to one — the tracking issue of the slice that makes it due, otherwise
   `roadmap.md` / `backlog.md`, for a foreign-only point an open issue there — never to a foreign
   design's tracking issue.
+
 ## Design Round
 
 - References the maintainer or the task names are read **in full before the first question**, and
@@ -90,11 +91,7 @@ script, count the merged PRs since the commit the latest audit names and check (
   standard at which level applies (such as WCAG 2.2 AA), and do we meet it?
 - **Smallest core first:** a design cuts first the smallest core that serves the purpose on a real case,
   with one way per task and as few concepts as possible, and widens it only after measuring.
-- **Research rule** (maintainer 2026-11-16T0110Z: „Recherche in die Breite: mind. 30 bis 50 Quellen,
-  gemischt und je nach Anforderung je einzeln aus Studien, Standards, Herstellern, Gemeinschaft, echten
-  Beispielen, Tools, Frameworks, Libraries, Projekte, Produkte, Blogs, Artikel, Best Practices, SOTA,
-  Research-Studien, Berichte, und und und. Jede Quelle mit Link."; a to d sorted and added by the
-  orchestrator, accepted by the maintainer 2026-11-19T0137Z). Every research of a design round: (a) has
+- **Research rule.** Every research of a design round: (a) has
   at least 30 to 50 sources, each with its link, one sentence on what it proves and the date read; (b)
   draws, as the task needs, on each group on its own: research (studies, reports); standards and norms;
   vendors, products and tools; frameworks, libraries and projects; practice (blogs, articles, best

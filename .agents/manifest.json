@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
-  "playbookVersion": "35.3.0",
-  "playbookCommit": "edacc72eb30e43fdbf8a33daf4c41b50fdf09579",
+  "playbookVersion": "35.4.0",
+  "playbookCommit": "371793b4e03b07ab398cbd3a859e8ee461ab0f27",
   "stacks": [
     "javascript"
   ],
@@ -19,15 +19,15 @@
       "kind": "mirror"
     },
     ".agents/rules/audit.md": {
-      "blob": "0337008dcc89288ff3f0890c78eedf74ba392393",
+      "blob": "56a41f398e0adafb42bf828aaf836f311970f2d7",
       "kind": "mirror"
     },
     ".agents/rules/carrier.md": {
-      "blob": "1027f42b7695782a6394b12959e9dd66530c69ac",
+      "blob": "b6beb044509bd395b46836ee179c268e3b9a5654",
       "kind": "mirror"
     },
     ".agents/rules/chat.md": {
-      "blob": "05378ef57bf73429b618d28fc5167e53b318c134",
+      "blob": "a24bae93bcee0d408d8ec8ab1153d05275de3c67",
       "kind": "mirror"
     },
     ".agents/rules/code.md": {
@@ -35,23 +35,23 @@
       "kind": "mirror"
     },
     ".agents/rules/controller.md": {
-      "blob": "a2e0592c56245bcb2157f01533182d2ccaa6e7ca",
+      "blob": "4a7ecb18fa5f5556ab70f378134cf032e2dc3472",
       "kind": "mirror"
     },
     ".agents/rules/docs.md": {
-      "blob": "f20523acc72733933ef11c209985a554fb473a9c",
+      "blob": "77931c826e4de254afbf5bb56cf9c0aae61c7e9b",
       "kind": "mirror"
     },
     ".agents/rules/evidence.md": {
-      "blob": "41f1811fe5930a9abf2e00484f255cc4aa3b2531",
+      "blob": "4f67d7901ad1ef51d102fa4471e97499ba5d714c",
       "kind": "mirror"
     },
     ".agents/rules/index.json": {
-      "blob": "779851fd85771b1c6494cbfa14aa59d5dae5aeba",
+      "blob": "a3753c05c97cd02100b862fe41eef2c9d7facc7c",
       "kind": "mirror"
     },
     ".agents/rules/pr.md": {
-      "blob": "0225759cc1041a9e1f60b5dd7494f441e0e8811e",
+      "blob": "9eaf41782598db73b55e5e869e719bc42aa120fc",
       "kind": "mirror"
     },
     ".agents/rules/review.md": {
@@ -59,7 +59,7 @@
       "kind": "mirror"
     },
     ".agents/rules/session.md": {
-      "blob": "fd75020a568f5d95ccba5b87450bd81ac2da5c7a",
+      "blob": "288d8d68b796d637064ee6348597fed3745b329e",
       "kind": "mirror"
     },
     ".agents/rules/ui.md": {
@@ -515,7 +515,7 @@
       "kind": "generated"
     },
     ".claude/skills/ccweb-prompt/SKILL.md": {
-      "blob": "f756754bc8b508b8c0754e39a5d2c4ba2da0125b",
+      "blob": "b7d37ca409ed45c39bcee6fb84f47d33fe951013",
       "kind": "mirror"
     },
     ".claude/skills/ccweb-prompt/reference/decision-log.md": {
@@ -523,7 +523,7 @@
       "kind": "mirror"
     },
     ".claude/skills/ccweb-prompt/reference/mandatory-questions.md": {
-      "blob": "e627bf34c15906d5ec7ce10e03a48a15d8677377",
+      "blob": "d92db56b94bdd010f8c1946033a26a3e34351aff",
       "kind": "mirror"
     },
     ".claude/skills/ccweb-prompt/reference/spec.md": {

@@ -1,5 +1,5 @@
 {
-  "playbookVersion": "35.3.0",
+  "playbookVersion": "35.4.0",
   "rules": [
     {
       "trigger": "agents",
@@ -41,7 +41,7 @@
       "trigger": "docs",
       "path": ".agents/rules/docs.md",
       "readBefore": "touching a doc or a timestamped file",
-      "budgetTokens": 900
+      "budgetTokens": 1000
     },
     {
       "trigger": "evidence",

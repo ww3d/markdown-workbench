@@ -10,7 +10,7 @@ Read before: deferring a point, or setting a closing keyword
 
 - **Every open point of the design stands in the tracking issue's body** — one list; deferring a
   point means editing that body.
-- **A tracking issue opens with a glance block for the maintainer** (maintainer 2026-11-20T1413Z on q566: „d"; q1307):
+- **A tracking issue opens with a glance block for the maintainer:**
   in its head, before the first level-2 heading, a GitHub alert `> [!NOTE]` with two or three bullets in plain German —
   **Summary:**, **Next step:**, optionally **Waiting on you:** (the terms English, the text after them German) —, kept by the issue's owner; below it the machine
   section between `<!-- status:begin v1 ... -->` and `<!-- status:end -->`, which only
