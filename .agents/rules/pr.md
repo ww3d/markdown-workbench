@@ -1,7 +1,7 @@
 ---
 trigger: pr
 read-before: opening or maintaining a pull request
-budgetTokens: 4200
+budgetTokens: 4300
 ---
 
 Read before: opening or maintaining a pull request
@@ -176,8 +176,14 @@ The dev commits a review round's ledger file with its next push.
    writes `checked: <UTC> · transcript: not readable (<reason>)` and reports with it; without an owner
    tool it sends nothing and names the check line in the chat.
 
-Nothing else: no "ok" or other acknowledgement, no intermediate state, no circular. Of the listed messages only
-what the receiver needs for its next step (maintainer 2026-11-11T1517Z).
+Of the listed messages only what the receiver needs for its next step (maintainer 2026-11-11T1517Z). A form
+fixed above or elsewhere, and § "Orders and Rank", holds before these points:
+
+- A message goes directly to the session that acts next, with no stop in between.
+- The result stands at its carrier; the message is one sentence plus the link to it.
+- A steering session gets only what it must decide, check or assign, never a copy.
+- No acknowledgement, no intermediate state, no circular for information.
+- What is passed on goes verbatim or as a link, never reworded or extended.
 
 - **Only questions expect an answer;** every other message goes "no answer expected", sent with the
   tool's send-without-answer. A nudge about an unanswered message gets no answer.
