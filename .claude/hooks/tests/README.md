@@ -145,6 +145,10 @@ weil der naechste Fall Transkript und Projektdateien umschreibt. Unter Windows v
 Testfall nur eine Stichprobe, damit die ganze Suite in ihrer Zeit bleibt; `PARITY_FULL=1` vergleicht dort alles, Linux
 immer.
 
+`parity.sh parsers [<testfall> ...]` haelt die Zerleger (`segments`, `heredoc`, `bg-run`) gegen die Skripte: Textkorpus statt
+Ereignissen, Teile ueber `PARITY_PART=<i>/<n>`, `PARITY_CORPUS=<ordner>` zeichnet ihn nur einmal auf (Kopf von
+`parity-parsers.sh`).
+
 Je Pfad durch die Hooks (Bash-, PowerShell-, Write-, gh-, Post- und Read-Aufruf, Zugende; ww3d/playbook#734) misst
 `measure-hooks.sh [<runs>] [<hooks folder>]` Wand- und CPU-Zeit, Urteil und gestartete Programme jedes Eintrags, so
 gestartet, wie `settings.json` ihn eintraegt (`bash -c`, die Startform `[ -f <hook> ] || exit 0; [ -n "$BASH_VERSION" ] || exec bash <hook>; . <hook>`), dazu den

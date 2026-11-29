@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
-  "playbookVersion": "35.4.1",
-  "playbookCommit": "df6b386bc678b9972bfbe9c68220f88e1c15aee5",
+  "playbookVersion": "35.5.0",
+  "playbookCommit": "327feef60123c5df6fe2561389c60407ad46185e",
   "stacks": [
     "javascript"
   ],
@@ -47,7 +47,7 @@
       "kind": "mirror"
     },
     ".agents/rules/index.json": {
-      "blob": "dfd521c205108a2927f557d79b2e31ac402c7a89",
+      "blob": "f539bc22151f885152a921a4a23afbfec0340855",
       "kind": "mirror"
     },
     ".agents/rules/pr.md": {
@@ -95,19 +95,19 @@
       "kind": "mirror"
     },
     ".claude/hooks/bin/SHA256SUMS": {
-      "blob": "b1541162f08fa1923b71e376c09be0ce6faa00e3",
+      "blob": "c0f5b0338c900d6b2f9426b60af0fb0ff0845e61",
       "kind": "mirror"
     },
     ".claude/hooks/bin/VERSION": {
-      "blob": "88c5fb891dcf1d1647d2b84bac0630cf9570d213",
+      "blob": "bc80560fad66ca670bdfbd1e5c973a024d4d0325",
       "kind": "mirror"
     },
     ".claude/hooks/bin/linux-x64/pb-hook": {
-      "blob": "3ea41f69f071f6a78bd531b8484d3fda06e2b9fa",
+      "blob": "39aa46af8c6413ee32f9d760b5953a117347eb61",
       "kind": "mirror"
     },
     ".claude/hooks/bin/win-x64/pb-hook.exe": {
-      "blob": "cc7626adb409277a58bb6e3f80e06747d53e7919",
+      "blob": "9743b5234e1cfe93ee7bb9f93c9b98424ab9a40e",
       "kind": "mirror"
     },
     ".claude/hooks/block-announce-end.sh": {
@@ -239,7 +239,7 @@
       "kind": "mirror"
     },
     ".claude/hooks/tests/README.md": {
-      "blob": "c49190a6f704fc71d1122031414e2092dd52a5a9",
+      "blob": "97b836920b11e49680aba9444e2591249701caf5",
       "kind": "mirror"
     },
     ".claude/hooks/tests/bench-split.sh": {
@@ -478,6 +478,10 @@
       "blob": "487752a786ba39d2c36790eedac6d84044f09116",
       "kind": "mirror"
     },
+    ".claude/hooks/tests/parity-parsers.sh": {
+      "blob": "a0328415611d2c86af6106112becd27db6c31a1e",
+      "kind": "mirror"
+    },
     ".claude/hooks/tests/parity-record.sh": {
       "blob": "2c8af2f42cd5579eab75a767ae06338a84a53162",
       "kind": "mirror"
@@ -487,7 +491,11 @@
       "kind": "mirror"
     },
     ".claude/hooks/tests/parity.sh": {
-      "blob": "9b5e403cd598349a066a3c5e2e20e1c5b1aee7d9",
+      "blob": "beb0808c058ae38e4d3466eec046dcfa60c140f4",
+      "kind": "mirror"
+    },
+    ".claude/hooks/tests/parsers-extra.txt": {
+      "blob": "4cdcb7b77741244c23187d0c81a0c6cbd369fbe2",
       "kind": "mirror"
     },
     ".claude/hooks/tests/replay-tmp-guard.sh": {
