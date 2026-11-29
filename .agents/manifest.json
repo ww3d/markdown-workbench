@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
-  "playbookVersion": "35.5.1",
-  "playbookCommit": "4d49f6c8b64ed0f0f5a2bc7efba7d6192420daca",
+  "playbookVersion": "35.6.0",
+  "playbookCommit": "ed6a6ff70c1a7e5f0ee603f9c159653468f24aa1",
   "stacks": [
     "javascript"
   ],
@@ -19,7 +19,7 @@
       "kind": "mirror"
     },
     ".agents/rules/audit.md": {
-      "blob": "56a41f398e0adafb42bf828aaf836f311970f2d7",
+      "blob": "04cf8d9475b84e32c20c962465f5adbb384571ad",
       "kind": "mirror"
     },
     ".agents/rules/carrier.md": {
@@ -47,7 +47,7 @@
       "kind": "mirror"
     },
     ".agents/rules/index.json": {
-      "blob": "bde4a454b465ec27dee5150e04fc800fb8a3b175",
+      "blob": "bc97da90d98d6580cf2e041830d9229f440ec8a6",
       "kind": "mirror"
     },
     ".agents/rules/pr.md": {
@@ -659,7 +659,7 @@
       "kind": "generated"
     },
     ".claude/skills/ccweb-prompt/SKILL.md": {
-      "blob": "b7d37ca409ed45c39bcee6fb84f47d33fe951013",
+      "blob": "bc364306b5ee0315e06c424d3e4a0b1f66baf1d9",
       "kind": "mirror"
     },
     ".claude/skills/ccweb-prompt/reference/decision-log.md": {
@@ -683,7 +683,7 @@
       "kind": "mirror"
     },
     ".claude/skills/controller-mode/SKILL.md": {
-      "blob": "7b8166d94eb0b1394baf20d2edd1e840657fc605",
+      "blob": "87918159a0edcf4e6b5e9eaabadc822120ca50be",
       "kind": "mirror"
     },
     ".claude/skills/dev-task/SKILL.md": {
@@ -711,7 +711,7 @@
       "kind": "mirror"
     },
     ".claude/skills/state-audit/SKILL.md": {
-      "blob": "4d2504ae4f5c41618e6db3306521506c41e21991",
+      "blob": "461865200f1f54abc8d6c792eb980407982716b1",
       "kind": "mirror"
     },
     ".claude/skills/state-audit/reference/report.md": {
@@ -735,7 +735,7 @@
       "kind": "mirror"
     },
     "scripts/common/README.md": {
-      "blob": "4ca91ba310147559da96116f429a4978f9321fef",
+      "blob": "1ae629741752ee2ee50bb62e0e8b0890f4ffc12a",
       "kind": "mirror"
     },
     "scripts/common/check-claudemd-remains.ps1": {
@@ -771,15 +771,15 @@
       "kind": "mirror"
     },
     "scripts/common/get-audit-due.ps1": {
-      "blob": "d61ed23d0a6b4073141f5af677dd25db55706dc5",
+      "blob": "ad5ae73f0bdfd7a911485ac36acb05cccde7ceef",
       "kind": "mirror"
     },
     "scripts/common/get-audit-settings.ps1": {
-      "blob": "e99e9bed9fe9829ef8a07bd57bd81ceb8b37a76a",
+      "blob": "6c4a27967c5b2e08d6478191a071a2a15e61f967",
       "kind": "mirror"
     },
     "scripts/common/get-audit-worklist.ps1": {
-      "blob": "0bc85e2ccffab33612fe7deabdf40a061acc9f0c",
+      "blob": "6b663a902f8a4a23e20755f3a9f4febf905ec513",
       "kind": "mirror"
     },
     "scripts/common/get-carrier-formula.ps1": {

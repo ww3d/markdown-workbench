@@ -32,7 +32,7 @@ Cross-repo checks and helpers that every consumer can run, whatever its stack:
 | `invoke-gh.ps1` | the one way every script calls gh (ww3d/playbook#682): returns `ExitCode`, `Output` (stdout lines) and `Error` (stderr) as separate fields, so gh's advice on stderr (the multi-line `hint:` since gh 2.105) never reaches a result; decodes stdout as UTF-8 itself (`-KeepEncoding` inside a parallel block already wrapped by `invoke-utf8-output.ps1`), `-InputBody` pipes text to stdin; `$LASTEXITCODE` stays 0; the playbook's guard test turns a direct gh call in `scripts/` red — see [below](#calling-gh) |
 | `resolve-git-commits.ps1` | the commit each ref names in a working copy, `''` where it names none, in one `git cat-file --batch-check` for all refs; refs go in as UTF-8 whatever `$OutputEncoding` says — shared by `test-pure-catch-up.ps1`, `test-applied-suggestions.ps1` and `test-merge-ready.ps1` |
 | `get-git-version.ps1` | the first line of `git version`, asked once per process and `PATH` — shared by `test-pure-catch-up.ps1` and `test-applied-suggestions.ps1`, which the merge gate runs in one process |
-| `get-audit-settings.ps1` | the fields of `CLAUDE.md` § "Test Runs and Audit" (`Audit threshold:`, `Full run:` with its platforms, `Filtered run:`, `Guard classes:`), the default branch, the ref to count on and the merged-PR subject test — shared by `get-audit-due.ps1`, `get-audit-worklist.ps1` and `test-merge-ready.ps1` |
+| `get-audit-settings.ps1` | the fields of `CLAUDE.md` § "Test Runs and Audit" (`Audit threshold:`, `Full run:` with its platforms, `Filtered run:`, `Guard classes:`), the default branch, the ref to count on, the merged-PR subject test and the playbook sync pattern — shared by `get-audit-due.ps1`, `get-audit-worklist.ps1` and `test-merge-ready.ps1` |
 | `get-ledger-file.ps1` | resolves files and folders to round ledger files — shared by `test-ledger.ps1` and `get-rejected-points.ps1` |
 | `get-json-schema-error.ps1` | names why a JSON text fails a schema, one line per violation with the path of the offending value — `Test-Json` itself names no field from pwsh 7.6 on; shared by `test-ledger.ps1` and the playbook's consumer-manifest check |
 | `find-moved-fixes.ps1` | holds every carrier line a PR adds — to the tracking issue's body, `roadmap.md`, `backlog.md` — against the files of the PR diff; each hit is a moved fix (`.agents/rules/carrier.md` § "Carrier Requirement") — see [below](#moved-fixes); reads only |
@@ -132,7 +132,7 @@ the repository comes from `-Repo` or from the checkout's git remote.
 | `marker-comment` | `TODO` / `HACK` / `FIXME`, colon or not, with the form of its carrier reference — not in `get-audit-worklist.ps1` itself, which defines the grammar, and in a `*.md` file not inside a code block or a longer inline code span, which `marker` leaves out the same way (`quoted in code` in `source-report`); in any other file a comment is no code block |
 | `tracking-issue` | open checklist line (as `get-checklist-items.ps1` reads it) or open Sub-Issue of an open tracking issue |
 | `remaining` | `missing:` (lowercase) in prose outside code blocks, decision logs and the files that define the grammar: `Text` runs to the next marker — on the same line or a later one —, `present:`, the end of the paragraph or list item, or in a table row the end of its cell; a full stop does not end it; `Note` is the nearest heading above, `Hash` that of the `partial` statement it belongs to. When the nearest marker within reach before it carries another word, `Note` is `missing: without partial` and `Hash` is its own segment's |
-| `backlog` | open point of `backlog.md` under `docs/`: a list item at the left margin with its continuation lines, below the rule head of the file (everything up to the first line holding only `---`, whose bullets are rules, not points; a file without such a line has no head); struck-through points are left out, also where the `~~` follows a bold ID label (`* **MK-12** — ~~text~~`). `Note` is `aged: N PRs merged since (threshold T)` once more than T PRs were merged into the default branch since the oldest commit (`git blame`) of the point's lines — an addendum or a typo fix in one line does not make an aged point young, only a rewrite of every line does — T is 30 or the `Audit threshold: <N>` line of `CLAUDE.md`, PRs counted as `get-audit-due.ps1` counts them (squash commits with `(#n)` and `Merge pull request #n` commits on `--first-parent`) — or `aged: D days old (limit 30)` once that commit is more than 30 days old, whichever limit fell first; `ages: N PRs, D days` below both (`ages: D days (PRs unknown)` where the PR count is not computable); `ages: age unknown (no git history)` without one, `ages: age unknown (shallow history)` where a line's commit sits at the cut of a shallow clone — or `exempt: roadmap place` / `exempt: named trigger` for a point carrying `*(Queued … roadmap.md …)*` or `**Trigger:**`, which does not age; `Hash` over the point's text |
+| `backlog` | open point of `backlog.md` under `docs/`: a list item at the left margin with its continuation lines, below the rule head of the file (everything up to the first line holding only `---`, whose bullets are rules, not points; a file without such a line has no head); struck-through points are left out, also where the `~~` follows a bold ID label (`* **MK-12** — ~~text~~`). `Note` is `aged: N PRs merged since (threshold T)` once more than T PRs were merged into the default branch since the oldest commit (`git blame`) of the point's lines — an addendum or a typo fix in one line does not make an aged point young, only a rewrite of every line does — T is 30 or the `Audit threshold: <N>` line of `CLAUDE.md`, PRs counted as `get-audit-due.ps1` counts them (squash commits with `(#n)` and `Merge pull request #n` commits on `--first-parent`, playbook sync PRs left out) — or `aged: D days old (limit 30)` once that commit is more than 30 days old, whichever limit fell first; `ages: N PRs, D days` below both (`ages: D days (PRs unknown)` where the PR count is not computable); `ages: age unknown (no git history)` without one, `ages: age unknown (shallow history)` where a line's commit sits at the cut of a shallow clone — or `exempt: roadmap place` / `exempt: named trigger` for a point carrying `*(Queued … roadmap.md …)*` or `**Trigger:**`, which does not age; `Hash` over the point's text |
 | `uncovered-carriers` | open tracking issue, and open point of one, that no marker reference names; `roadmap.md` / `backlog.md` lines are not listed one by one, since a reference names the file, not a line. Not computed under `-SkipIssue` |
 | `source-report` | source: raw hits, discarded hits and why — `marker` and `marker-comment` end the run with exit 1 when they discard every raw hit, `remaining` and `tracking-issue` do not; `carrier` counts the markers with a reference and each `Carrier` value, `uncovered-carriers` how long that list is |
 
@@ -271,7 +271,7 @@ lesen, `gh`. Jedes Skript hat Hilfe: `Get-Help ./scripts/common/<name>.ps1 -Full
 ### Ist ein voller Audit faellig? (`get-audit-due.ps1`)
 
 Rechnet die zwei Bedingungen aus `.agents/rules/audit.md` § "State Audit" (Abschnitt "Full Audit")
-und zeigt je Bedingung die Ist-Zahl: (a) kein `docs/audit/state-*.md` im Repo; (c) mehr als N
+und zeigt je Bedingung die Ist-Zahl: (a) kein `docs/audit/state-*.md` und mehr als Wurzel-Commit und Abgleiche; (c) mehr als N
 gemergte PRs seit dem Commit der `**Commit:**`-Zeile des juengsten Audits
 (gezaehlt werden Squash-Commits mit `(#n)` im Betreff und Merge-Commits `Merge pull request #n`
 per `git log --first-parent`). N ist 30, je Repo ueberschreibbar durch eine Zeile
@@ -279,9 +279,17 @@ per `git log --first-parent`). N ist 30, je Repo ueberschreibbar durch eine Zeil
 der Commit nicht auffindbar (Shallow Clone), gilt (c) als faellig und die Zeile sagt warum. Reine Auskunft: Exit 0,
 nur kaputte Eingaben enden mit Fehler.
 
+Gezaehlt wird das Repo des Produkts, das die Runde entwirft: `-Root` ist sein Checkout, `-Repo <owner/name>`
+nennt es; das Skript prueft die Form und dass `origin` des Checkouts dieses Repo ist, sonst Exit 1, und die erste
+Zeile nennt das gezaehlte Repo. Ein Playbook-Abgleich (Betreff `chore(playbook-sync):`, Muster
+`SyncSubjectPattern` in `get-audit-settings.ps1`) zaehlt nie; die Zeile nennt, wie viele abgezogen wurden,
+`-Json` ihre Nummern (`Excluded`). Ohne Audit ist (a) nicht faellig, solange nach dem Wurzel-Commit nur
+Abgleiche liegen; die Zeile sagt dann `nothing to audit`.
+
 ```powershell
-./scripts/common/get-audit-due.ps1
-# c: 34 PRs since 5d82658 (threshold 30) -> due
+./scripts/common/get-audit-due.ps1 -Root ../product -Repo owner/product
+# repo: owner/product
+# a: no audit; since root a007684 only 38 playbook sync PRs -> nothing to audit -> not due
 ```
 
 ### Runden-Zeilen-Datei pruefen und Verworfenes auflisten (`test-ledger.ps1`, `get-rejected-points.ps1`)

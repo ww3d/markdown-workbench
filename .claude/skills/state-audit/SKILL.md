@@ -2,9 +2,9 @@
 name: state-audit
 description: 'Faehrt vor jedem neuen Design den Schnell-Check und, wenn faellig, den vollen State Audit nach `.agents/rules/audit.md` § "State Audit" — das Gate aus `ccweb-prompt` Schritt 0. Setzt Checkout, Build, Test und `git grep` voraus. Triggert bei "state audit", "ist-stand pruefen", "audit vor der scheibe", "soll-ist abgleich".'
 metadata:
-  version: "5.3.7"
+  version: "5.4.0"
   source: ww3d/playbook
-  checksum: "sha256:109323104f7ff01e0cb9ce69eb2d98d91c81d514a5ae95fda690b3dd7babce78"
+  checksum: "sha256:7f81851c6313368231e2d2b1b6ddabc8cdc82e7634eef0eedb066123626f021a"
   # Written by ./scripts/check-skill-budget.ps1 -UpdateMeasurement, which needs an
   # ANTHROPIC_API_KEY; every later run recomputes the value and reports drift. Empty means no
   # real measurement has run yet - an invented number would be the false green this gate is against.
@@ -24,26 +24,29 @@ metadata:
 Vor jedem Design laeuft der **Schnell-Check** (`.agents/rules/audit.md` § "State Audit", "Quick
 Check"):
 
-- Skript fahren: `pwsh scripts/common/get-audit-worklist.ps1 -Repo <owner/name>` — Zahl der
+- Skript fahren: `pwsh scripts/common/get-audit-due.ps1 -Root <Checkout des Produkt-Repos> -Repo <owner/name>` —
+  ob der volle Audit faellig ist, je Bedingung mit Zahl; die erste Zeile nennt das gezaehlte Repo.
+  `<owner/name>` ist in allen fuenf Skripten das Produkt-Repo der Runde (`ccweb-prompt` Schritt 0).
+- Skript fahren: `pwsh scripts/common/get-audit-worklist.ps1 -Path <Checkout des Produkt-Repos> -Repo <owner/name>` — Zahl der
   Punkte je Quelle und die `aged:`-Zeilen des Backlogs.
 - Skript fahren: `pwsh scripts/common/sweep-carriers.ps1 -Repo <owner/name> -Since <Stempel des
   letzten Audits>` — der Stempel aus dem Dateinamen (`YYYY-MM-DDTHHMMZ`) oder ein Datum
   `YYYY-MM-DD`; das Skript meldet geschlossene Tracking Issues mit offenen Haken und Verweise auf
   geschlossene Traeger.
-- Skript fahren: `pwsh scripts/common/find-closable-issues.ps1 -Repo <owner/name>` — schliessbare
-  Issues mit Checkliste.
+- Skript fahren: `pwsh scripts/common/find-closable-issues.ps1 -Root <Checkout des Produkt-Repos> -Repo <owner/name>`
+  — schliessbare Issues mit Checkliste.
 - Skript fahren: `pwsh scripts/common/test-plan-labels.ps1 -Repo <owner/name>` — Befunde der
   Plan-Regel (`controller-mode` § "Planung"): Tracking Issue ohne Plan-Label, mehr als ein
   Label, Deckel von `plan/now`, Rang-Zeilen; Exit 1 bei Befund, 2 bei Lesefehler.
 
-Ohne Skripte: dieselben vier Fragen von Hand nach Schritt 1 und Schritt 3, und die Zeile sagt `by
-hand`.
+Ohne Skripte: die Faelligkeit von Hand nach `.agents/rules/audit.md` § "State Audit", "Full Audit" und dieselben
+vier Fragen von Hand nach Schritt 1 und Schritt 3, und die Zeile sagt `by hand`.
 
 Nicht faellig → der Skill endet mit der Zeile. Faellig → weiter mit Schritt 1.
 
 ## Schritt 1: Arbeitsliste erzeugen
 
-Skript fahren: `pwsh scripts/common/get-audit-worklist.ps1 -Repo <owner/name>`; das Ergebnis wird
+Skript fahren: `pwsh scripts/common/get-audit-worklist.ps1 -Path <Checkout des Produkt-Repos> -Repo <owner/name>`; das Ergebnis wird
 gelesen, nicht neu zusammengesucht. Spalten und Listen erklaert `scripts/common/README.md`. Ohne
 Skript werden die drei Quellen unten von Hand gesammelt, und der Bericht sagt das. Drei Quellen:
 
