@@ -379,7 +379,10 @@ use_csnojq() { # a PATH without jq: the helpers the hooks need, each a wrapper a
   csnojq="$fix/cs-nojq"; mkdir -p "$csnojq"
   for helper in sed wc tr date mkdir cat head tail rm mktemp mv grep sort timeout cygpath; do
     command -v "$helper" >/dev/null 2>&1 || continue
-    printf '#!%s\nexec "%s" "$@"\n' "$(command -v bash)" "$(command -v "$helper")" > "$csnojq/$helper"
+    # The rm of a hosted session may be a guard that runs the next rm on PATH, which would be this wrapper again:
+    # rm gets the PATH from before, so the guard stays and ends at the real rm.
+    through=""; [ "$helper" != rm ] || printf -v through 'PATH=%q ' "$PATH"
+    printf '#!%s\n%sexec "%s" "$@"\n' "$(command -v bash)" "$through" "$(command -v "$helper")" > "$csnojq/$helper"
     chmod +x "$csnojq/$helper"
   done
 }

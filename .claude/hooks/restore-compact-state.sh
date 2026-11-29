@@ -31,7 +31,8 @@
 # pb-hook stop warns at the turn end while a box is open (ticks.sh guard).
 # The marker <gate>/<session>-cut-pending starts the report after the cut (session-state.sh report); a marker an
 # earlier compaction left is reported first, with done false. Then it is written with restore=pending, before the
-# transcript is read, and replaced by its full content at the end.
+# transcript is read, and replaced by its full content at the end; after a compaction the cut's own line is then
+# written at once with done false, which the turn end completes (ww3d/playbook#750, question 2066).
 # The hook has a budget of its own, RESTORE_BUDGET_S (default 75 s, under the 90 s of settings.json): the read of the
 # transcript, the match against the carriers and the list each get what is left. Where it runs out, the file holds
 # what was read, its first box asks for a save and the marker says incomplete=<seconds> (ww3d/playbook#750).
@@ -196,6 +197,8 @@ mkdir -p "$state_dir" 2>/dev/null || exit 0
 restore="$state_dir/$session-restore.md"
 # The marker comes first (ww3d/playbook#750): should the hook end before its last step, the cut stands as pending.
 cut_head="cut=compact"; [ "$src" != clear ] || cut_head="cut=clear"$'\n'"predecessor=$hist"
+# The cut's own name and the time of this hook, which its report line carries: the boundary is not written yet.
+cut_id="$(date +%s)-$$-$RANDOM"; cut_at="$(date -u +%Y-%m-%dT%H:%M:%SZ 2>/dev/null)"
 lines=0; [ -z "$transcript" ] || [ ! -r "$transcript" ] || lines="$(wc -l < "$transcript" | tr -d ' ')"
 printf '%s\nat=%s\nfrom=%s\ntranscript=%s\nrestore=pending\nstopHolds=0\n' "$cut_head" \
   "$(date -u +%Y-%m-%dT%H:%M:%SZ 2>/dev/null)" "$lines" "$transcript" > "$cut_marker" 2>/dev/null || true
@@ -356,10 +359,18 @@ if [ "$src" = clear ]; then
 else
   printf 'from=%s\nto=%s\ntranscript=%s\nneed=compact.restore %s\n%s' "$from" "$lines" "$transcript" "$shown" "$chat_need" \
     > "${gate_dir}/${session}-compact-lock" 2>/dev/null || true
+  # The report below gets its own 10 s: the budget of 75 s and these stay under the 90 s of settings.json.
+  report_s=10
   # The marker of this compaction: pb-hook stop turns it into the report once the restore is done.
-  printf 'cut=compact\nat=%s\nfrom=%s\ntranscript=%s\nrestore=%s\nneed=compact.restore\n%s%sstopHolds=0\n' \
-    "$(date -u +%Y-%m-%dT%H:%M:%SZ 2>/dev/null)" "$lines" "$transcript" "$restore" "${chat:+need=chat$'\n'}" "$incomplete" \
-    > "$cut_marker" 2>/dev/null || true
+  printf 'cut=compact\ncutId=%s\ncutAt=%s\nat=%s\nfrom=%s\ntranscript=%s\nrestore=%s\nneed=compact.restore\n%s%sstopHolds=0\n' \
+    "$cut_id" "$cut_at" "$(date -u +%Y-%m-%dT%H:%M:%SZ 2>/dev/null)" "$lines" "$transcript" "$restore" "${chat:+need=chat$'\n'}" \
+    "$incomplete" > "$cut_marker" 2>/dev/null || true
+  # The cut's line at once, not free (question 2066): a session that ends before its first turn end leaves no silent
+  # cut. The marker stays; the turn end completes the line. Without jq the report would drop the marker.
+  if command -v jq >/dev/null 2>&1; then
+    CLAUDE_PROJECT_DIR="$root" timeout "$report_s" bash "$here/session-state.sh" report --undone --session "$session" \
+      ${transcript:+--transcript "$transcript"} > /dev/null 2>&1 || true
+  fi
   hint="After the compaction: read $shown ($n lines, $open open boxes) in full with the Read tool before the next step, in parts with offset and limit where it is too large for one read. It holds, from the cursor of the last save, what the summary can lose - the maintainer's sentences, messages of other sessions and helper results whole, what no carrier holds, the carriers another hand changed, the step, the todos and the rule files to read again - and it comes before the summary."
 fi
 parts="$(state_read_parts "$restore")"

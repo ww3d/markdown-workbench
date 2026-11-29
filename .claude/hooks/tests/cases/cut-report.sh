@@ -8,61 +8,9 @@
 . "$(dirname "${BASH_SOURCE[0]}")/../harness.sh"
 
 echo "== report after each cut: marker, line, silent cuts, channel, replay (ww3d/playbook#487) =="
-ss="$hooks/session-state.sh"
-proj="$fix/cut-proj"; mkdir -p "$proj/.agents/rules"
-printf '9.8.7\n' > "$proj/VERSION"
-printf '# chat\n' > "$proj/.agents/rules/chat.md"
-# Its own repository with an origin: the repo field comes from there, never from the checkout around the suite.
-git init -q "$proj" && git -C "$proj" remote add origin https://github.com/acme/widget.git
-cuts="$proj/.agent/state/cuts.jsonl"
-
-# Transcript lines beside the harness's own: an answer with usage, a boundary with its numbers, a lock denial.
-ans() { # message id, input, cache write, cache read, output
-  line "\"type\":\"assistant\",\"message\":{\"id\":\"$1\",\"role\":\"assistant\",\"model\":\"claude-opus-5-5\",\"content\":[{\"type\":\"text\",\"text\":\"x\"}],\"usage\":{\"input_tokens\":$2,\"cache_creation_input_tokens\":$3,\"cache_read_input_tokens\":$4,\"output_tokens\":$5}}"
-}
-# A boundary's uuid stands once in a cuts file, so each transcript's boundaries get a uuid group of their own.
-cuts_n=0
-fresh() { tx_n=0; cuts_n=$((cuts_n + 1)); printf -v cut_group 'b%03d' "$cuts_n"; }
-cut() { # trigger, preTokens, postTokens
-  TX_UUID_GROUP="$cut_group" line "\"type\":\"system\",\"subtype\":\"compact_boundary\",\"isSidechain\":false,\"content\":\"Conversation compacted\",\"compactMetadata\":{\"trigger\":\"$1\",\"preTokens\":$2,\"postTokens\":$3,\"durationMs\":900}"
-}
-denied() { # tool id, n of 3
-  call "$1" Bash '{"command":"ls"}'
-  js "After the compaction this session is locked until it has read in full with the Read tool:
-- /x/restore.md
-Sub-agents are not locked. Valve: denial $2 of 3 in this turn; after the third the rest of this turn passes."
-  line "\"type\":\"user\",\"message\":{\"role\":\"user\",\"content\":[{\"type\":\"tool_result\",\"tool_use_id\":\"$1\",\"is_error\":true,\"content\":$REPLY}]}"
-}
-restore() { # session, transcript -> the SessionStart hook of the compaction
-  restore_event "$1" "$2" | TMPDIR="$cs_tmp" CLAUDE_PROJECT_DIR="$proj" "$BASH" "$restore_cs" > /dev/null 2>&1
-  # The marker's time on the fixture clock (the boundaries come at 10:mm), as the hook stamps it before the boundary.
-  [ ! -f "$cs_gate/$1-cut-pending" ] || sed -i 's/^at=.*/at=2026-11-12T10:00:00Z/' "$cs_gate/$1-cut-pending"
-}
-stop() { # session, transcript, [PATH] -> the Stop hook's output
-  stop_in "$2" false "$1" | TMPDIR="$cs_tmp" CLAUDE_PROJECT_DIR="$proj" PATH="${3:-$PATH}" bash "$stop" 2>&1
-}
-read_all() { # session -> every need of its lock read in full, as record-rule-read.sh leaves it
-  touch "$cs_gate/$1-read-main-compact.restore" "$cs_gate/$1-read-main-chat"
-}
-# session -> the boxes of the restore file closed as the tool writes them: the first carried, the rest unchecked
-tick() {
-  # The view rendered in a shell of its own: followed into this file, the library sets off false SC2031 notes.
-  # The list of the cut that the restore file names (ww3d/playbook#727).
-  local f s; f="$(sed -n 's/^List of this cut: \(.*\) - close its boxes there.*/\1/p' "$proj/.agent/state/$1-restore.md" | tr -d '\r')"
-  s="${f%.md}.json"
-  # shellcheck disable=SC2016 # jq text, and the arguments of bash -c expand in the inner shell
-  jq '.journal += [.boxes | to_entries[] | if .key == 0
-      then {box: .value.id, how: "done", ref: "ww3d/playbook#487", at: "2099-01-01T00:00:00Z", text: "issue ww3d/playbook#487",
-            evidence: {ok: true, kind: "issue", ref: "ww3d/playbook#487", at: "2099-01-01T00:00:00Z"}}
-      else {box: .value.id, how: "unchecked", reason: "erledigt", at: "2099-01-01T00:00:00Z", text: "ungeprueft: erledigt"} end]' \
-    "$s" > "$s.t" && mv -f "$s.t" "$s" && bash -c '. "$1/lib/ticks.sh" && ticks_render "$2"' _ "$hooks" "$s" > "$f"
-}
-# session -> its lines of a cut; the line of a save (cut "save", ww3d/playbook#727) is checked on its own
-cutline() { jq -c --arg s "$1" 'select(.session == $s and .cut != "save")' "$cuts" 2>/dev/null | tr -d '\r'; }
-saveline() { jq -c --arg s "$1" 'select(.session == $s and .cut == "save")' "$cuts" 2>/dev/null | tr -d '\r'; }
-# line, jq path; free: the turn end free, "freed" in a line v 2, "done" in a line v 1 (ww3d/playbook#727)
-free_jq='def free: if .v == 2 then .freed else .done end; '
-field() { jq -r "$free_jq$2" <<< "$1" 2>/dev/null | tr -d '\r'; }
+cut_proj_name=cut-proj
+# shellcheck source=SCRIPTDIR/../cut-fixtures.sh
+. "$(dirname "${BASH_SOURCE[0]}")/../cut-fixtures.sh"
 
 # --- a compaction of the main thread, worked off: one line done true, the marker gone ---
 tx="$fix/cut1.jsonl"; fresh
@@ -80,7 +28,7 @@ o_held="$(stop cut1 "$tx")"
 check_contains 'warned: the unread restore warns at the turn end' 'Nach der Verdichtung ungelesen' "$o_held"
 check_not_contains 'warned: nothing holds the turn end' '"decision"' "$o_held"
 check_line 'warned: the warning is counted in the marker' 'stopHolds=1' "$(cat "$mk" 2>/dev/null)"
-absent_file 'warned: no line while the restore is not done' "$cuts"
+expect 'warned: the restore wrote its line already, not free' '1 false' "$(cutline cut1 | grep -c .) $(field "$(cutline cut1)" 'free')"
 read_all cut1; tick cut1
 out="$(stop cut1 "$tx")"
 expect 'done: the turn end passes as without a report' '' "$out"
@@ -188,23 +136,6 @@ check_not_contains 'channel back: the line sent carries no sent field' '"sent"' 
 expect 'channel back: every unsent line went, each once' "$(grep -c '"sent":true' "$cuts")" "$(grep -c '^report ' <<< "$g")"
 expect 'channel back: the receipt stands in the line' cut6-receipt "$(field "$(cutline cut6)" '.receipt')"
 
-# --- the receipt: sent only with exit 0 or 12 and exactly one line that is not empty ---
-rcp="$fix/cut-receipt"; mkdir -p "$rcp"
-# shellcheck disable=SC2016 # the text of the driver script, expanded when it runs
-printf '. %q\ncut_send "$1"\n' "$hooks/lib/cut.sh" > "$rcp/run.sh"
-receipt_case() { # name, channel script body -> sent and receipt of the one line
-  printf '{"v":1,"session":"rcp","boundaryUuid":"r1","notChecked":[],"sent":false}\n' > "$rcp/cuts.jsonl"
-  printf '#!/usr/bin/env bash\n%s\n' "$2" > "$rcp/$1.sh"
-  PLAYBOOK_CARRIER_TEXT_CMD="bash $rcp/$1.sh" bash "$rcp/run.sh" "$rcp/cuts.jsonl" > /dev/null 2>&1
-  jq -r '"\(.sent) \(.receipt // "-")"' "$rcp/cuts.jsonl" | tr -d '\r'
-}
-expect 'receipt: exit 0 and one line is sent' 'true rcp r1' "$(receipt_case ok0 'echo "rcp r1"')"
-expect 'receipt: exit 12 (queued at the receiver) and one line is sent' 'true rcp r1' "$(receipt_case ok12 'echo "rcp r1"; exit 12')"
-expect 'receipt: empty lines around the one line do not count' 'true rcp r1' "$(receipt_case blank 'printf "\n rcp r1\n\n" | sed "s/^ //"')"
-expect 'receipt: exit 0 without a line stays unsent' 'false -' "$(receipt_case none 'exit 0')"
-expect 'receipt: two lines stay unsent' 'false -' "$(receipt_case two 'echo a; echo b')"
-expect 'receipt: another exit with a line stays unsent' 'false -' "$(receipt_case refused 'echo "rcp r1"; exit 3')"
-
 # --- the report over its time limit: the verdict stands, the marker stays ---
 tx="$fix/cut7.jsonl"; fresh
 { human 'los'; } > "$tx"
@@ -216,24 +147,9 @@ printf '#!/usr/bin/env bash\nexit 124\n' > "$slow/timeout"; chmod +x "$slow/time
 out="$(stop cut7 "$tx" "$slow:$PATH")"
 expect 'time limit: the turn end passes as before' '' "$out"
 present_file 'time limit: the marker stays for the next turn end' "$cs_gate/cut7-cut-pending"
-expect 'time limit: no line yet' '' "$(cutline cut7)"
+expect 'time limit: only the line of the restore, not free' '1 false' "$(cutline cut7 | grep -c .) $(field "$(cutline cut7)" 'free')"
 stop cut7 "$tx" > /dev/null
 expect 'time limit: the next turn end writes it' 1 "$(cutline cut7 | grep -c .)"
-
-# --- a new compaction finds the old marker: its line with done false first ---
-tx="$fix/cut8.jsonl"; fresh
-{ human 'los'; } > "$tx"
-restore cut8 "$tx"
-{ cut auto 11 11; ans f1 1 1 1 1; said 'Weiter ohne Abhaken.'; } >> "$tx"
-restore cut8 "$tx"
-l="$(cutline cut8)"
-expect 'undone: the old marker is a line done false' 'false ran null' "$(field "$l" '"\(free) \(.hook) \(.freeAt)"')"
-present_file 'undone: the new marker stands' "$cs_gate/cut8-cut-pending"
-# save reports a standing marker as done false too
-{ cut auto 12 12; ans f2 1 1 1 1; } >> "$tx"
-(cd "$proj" && TMPDIR="$cs_tmp" CLAUDE_PROJECT_DIR="$proj" CLAUDE_CODE_SESSION_ID=cut8 bash "$ss" save --transcript "$tx" > /dev/null 2>&1)
-expect 'undone by save: a second line done false' 2 "$(cutline cut8 | jq -s "$free_jq"'map(select(free == false)) | length' | tr -d '\r')"
-absent_file 'undone by save: the marker is dropped' "$cs_gate/cut8-cut-pending"
 
 # --- the transcript gone: a line that says so, no silent zero ---
 printf 'cut=compact\nfrom=3\ntranscript=%s\nstopHolds=0\n' "$fix/no-such.jsonl" > "$cs_gate/cut9-cut-pending"
@@ -357,48 +273,6 @@ check_line 'warned hold: counted in the marker' 'stopHolds=1' "$(cat "$cs_gate/c
 read_all cut16; tick cut16; : > "$tl/log"
 stop cut16 "$tx" "$tl:$PATH" > /dev/null
 expect 'time limit: the report runs under 10 s at most' '10' "$(head -n 1 "$tl/log" 2>/dev/null)"
-
-# --- the channel: slow sends end at 8 s, each one taken is written at once, the rest waits ---
-sl="$fix/cut-slowsend"; mkdir -p "$sl"
-for k in 1 2 3 4 5; do printf '{"v":1,"session":"slow","boundaryUuid":"b%s","notChecked":[],"sent":false}\n' "$k"; done > "$sl/cuts.jsonl"
-printf '5\n' > "$sl/clock"
-# Each send takes 2.5 s on the stand-in clock and notes how many sends the file already holds.
-# shellcheck disable=SC2016 # the text of the stand-in script, expanded when it runs
-printf '#!/usr/bin/env bash\ngrep -c sent.:true %q >> %q\nprintf "%%s\\n" $(( $(cat %q) + 25 )) > %q\necho receipt\n' \
-  "$sl/cuts.jsonl" "$sl/log" "$sl/clock" "$sl/clock" > "$sl/send.sh"
-# shellcheck disable=SC2016 # the text of the driver script, expanded when it runs
-printf '. %q\ncut_send "$1"\n' "$hooks/lib/cut.sh" > "$sl/run.sh"
-slow_send() { PLAYBOOK_CUT_CLOCK="cat $sl/clock" PLAYBOOK_CARRIER_TEXT_CMD="bash $sl/send.sh" bash "$sl/run.sh" "$sl/cuts.jsonl"; }
-slow_send; rc=$?
-expect 'slow sends: the sending ends by itself at 8 s' 0 "$rc"
-expect 'slow sends: three go before 8 s, two wait' '3 2' "$(grep -c '"sent":true' "$sl/cuts.jsonl") $(grep -c '"sent":false' "$sl/cuts.jsonl")"
-expect 'slow sends: each send taken is in the file before the next starts' '0 1 2' "$(tr -d '\r' < "$sl/log" | paste -s -d ' ')"
-printf '5\n' > "$sl/clock"; slow_send
-expect 'slow sends: the next report sends the rest, nothing twice' '5 5' "$(grep -c '"sent":true' "$sl/cuts.jsonl") $(wc -l < "$sl/log" | tr -d ' ')"
-# Another report appends its line while the first send runs: the line stays.
-for k in 1 2; do printf '{"v":1,"session":"slow","boundaryUuid":"b%s","notChecked":[],"sent":false}\n' "$k"; done > "$sl/cuts.jsonl"
-printf '5\n' > "$sl/clock"
-# shellcheck disable=SC2016 # the text of the stand-in script, expanded when it runs
-printf 'grep -q other %q || printf "%%s\\n" %q >> %q\necho receipt\n' "$sl/cuts.jsonl" '{"v":1,"session":"other","boundaryUuid":"o1","notChecked":[],"sent":false}' \
-  "$sl/cuts.jsonl" > "$sl/send.sh"
-slow_send
-expect 'slow sends: a line appended meanwhile stays, the sent ones are marked' '1 2 3' \
-  "$(grep -c '"session":"other"' "$sl/cuts.jsonl") $(grep -c '"sent":true' "$sl/cuts.jsonl") $(wc -l < "$sl/cuts.jsonl" | tr -d ' ')"
-
-# --- a restore hook that did not run to its end (ww3d/playbook#750): the turn end names it once, the marker stays ---
-tx="$fix/cut-abort.jsonl"; fresh
-{ human 'Bitte den Bau fertig machen.'; said 'Gut.'; ans m0 5 6 7 8; } > "$tx"
-printf 'cut=compact\nat=2026-11-12T10:00:00Z\nfrom=3\ntranscript=%s\nrestore=pending\nstopHolds=0\n' "$tx" > "$cs_gate/cutab-cut-pending"
-out="$(stop cutab "$tx")"
-# shellcheck disable=SC2016 # the warning's own text, backquotes included
-check_contains 'aborted restore: the turn end names the save' 'Restore abgebrochen: jetzt `bash .claude/hooks/session-state.sh save`' "$out"
-present_file 'aborted restore: the marker stays for the save' "$cs_gate/cutab-cut-pending"
-expect '  its line is written at the turn end, not done' '1 false true' \
-  "$(cutline cutab | wc -l | tr -d ' ') $(field "$(cutline cutab)" '"\(free) \(.alarm | index("restore-incomplete") != null)"')"
-check_not_contains 'aborted restore: named once' 'Restore abgebrochen' "$(stop cutab "$tx")"
-(cd "$proj" && TMPDIR="$cs_tmp" CLAUDE_PROJECT_DIR="$proj" CLAUDE_CODE_SESSION_ID=cutab bash "$ss" save --transcript "$tx" >/dev/null 2>&1)
-expect '  a later turn end and the save write no second line' 1 "$(cutline cutab | wc -l | tr -d ' ')"
-absent_file '  and the save drops the marker' "$cs_gate/cutab-cut-pending"
 
 # --- the boxes: the proof is what follows the last arrow ---
 bx="$fix/cut-boxes.md"

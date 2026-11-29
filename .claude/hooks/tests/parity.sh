@@ -48,7 +48,7 @@ case "$entry" in
     mutation='"hook_event_name":"PostToolUse","tool_name":"Read","tool_input":{"file_path":"x"}' ;;
   stop)
     files="require-receipt.sh"
-    case_files="require-receipt.sh read-confirm.sh cut-report.sh successor-restore.sh ticks.sh ticks-bare-guard.sh \
+    case_files="require-receipt.sh read-confirm.sh cut-report.sh cut-at-once.sh successor-restore.sh ticks.sh ticks-bare-guard.sh \
 require-rule-read-compact-lock.sh require-rule-read-receipt.sh harness-parity.sh"
     at_call=yes
     if [ -n "${PARITY_WORK:-}" ]; then echo "PARITY_WORK is for pre-tool only" >&2; exit 2; fi
