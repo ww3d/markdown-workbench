@@ -22,6 +22,8 @@
 . "$(dirname "${BASH_SOURCE[0]}")/harness.sh"
 
 entry="${1:-}"; shift || true
+# The parsers answer texts, not events: a run of their own.
+if [ "$entry" = parsers ]; then exec "$BASH" "$here/parity-parsers.sh" "$@"; fi
 at_call=""; share=""; silent=""
 case "$entry" in
   pre-tool)
