@@ -6,7 +6,7 @@
 # hooks one by one, and through pb-hook. PB_HOOK_BIN names another program than the checked-in one.
 #   pre-tool   replays after the recording. PARITY_PART=<i>/<n> replays only that slice of the recorded calls, for
 #              a section too long for one run. PARITY_WORK=<folder> keeps the recording there: a later run replays
-#              from it without recording again, and PARITY_PART=0/1 records alone.
+#              from it without recording a section twice, and PARITY_PART=0/1 records alone.
 #              On Windows a run that names no section replays only a share, so the whole suite stays within its
 #              limit: the first 20 calls of require-rule-read-review-post, and from the sections listed for it every
 #              call whose input holds a Windows form (drive or Git Bash path, temp folder, program name).
@@ -18,6 +18,8 @@
 #              sides, and a call whose project lies outside the run's folder and keeps a state is skipped: run it in a
 #              checkout without .agent/state to compare those too.
 #   announce   compares as post-tool does, with the same share; each call goes to both sides with its switches.
+# PARITY_CASES=<i>/<n> records only every nth section of the entry's list, from the ith on, for a list too long for
+# one run; the n runs together cover it, and the share of a Windows run stays as without it.
 # shellcheck source=SCRIPTDIR/harness.sh
 . "$(dirname "${BASH_SOURCE[0]}")/harness.sh"
 
@@ -33,7 +35,8 @@ case "$entry" in
       msys* | cygwin*)
         if [ $# -eq 0 ] && [ -z "${PARITY_FULL:-}" ]; then
           share=windows
-          set -- guard-kill-commands guard-shared-tmp require-rule-read-review-post require-rule-read-tool-calls
+          set -- guard-kill-commands guard-shared-tmp require-rule-read-tool-calls
+          for f in "$here"/cases/require-rule-read-review-post*.sh; do f="${f##*/}"; set -- "$@" "${f%.sh}"; done
         fi ;;
     esac
     mutation='"hook_event_name":"PreToolUse","tool_name":"Bash","tool_input":{"command":"pkill -f x"}' ;;
@@ -50,8 +53,10 @@ case "$entry" in
     mutation='"hook_event_name":"PostToolUse","tool_name":"Read","tool_input":{"file_path":"x"}' ;;
   stop)
     files="require-receipt.sh"
-    case_files="require-receipt.sh read-confirm.sh cut-report.sh cut-at-once.sh successor-restore.sh ticks.sh ticks-bare-guard.sh \
-require-rule-read-compact-lock.sh require-rule-read-receipt.sh harness-parity.sh"
+    # The long ones first: PARITY_CASES then never puts two of them in one slice.
+    case_files="require-receipt.sh require-receipt-green-lines.sh cut-report.sh cut-at-once.sh successor-restore.sh \
+ticks-bare-guard.sh ticks-guard.sh harness-parity.sh require-receipt-after-compaction.sh \
+require-rule-read-compact-lock.sh require-rule-read-receipt.sh read-confirm.sh"
     at_call=yes
     if [ -n "${PARITY_WORK:-}" ]; then echo "PARITY_WORK is for pre-tool only" >&2; exit 2; fi
     case "${OSTYPE:-}" in
@@ -64,7 +69,7 @@ require-rule-read-compact-lock.sh require-rule-read-receipt.sh harness-parity.sh
     mutation='"hook_event_name":"Stop","transcript_path":"t.jsonl"' ;;
   announce)
     files="block-announce-end.sh"
-    case_files="block-announce-end.sh harness-parity.sh settings-and-rule-index.sh"
+    case_files="block-announce-end*.sh harness-parity.sh settings-and-rule-index.sh"
     at_call=yes
     if [ -n "${PARITY_WORK:-}" ]; then echo "PARITY_WORK is for pre-tool only" >&2; exit 2; fi
     case "${OSTYPE:-}" in
@@ -104,7 +109,17 @@ if [ ${#sections[@]} -eq 0 ]; then
     for f in "$here"/cases/$pattern; do f="${f##*/}"; sections+=("${f%.sh}"); done
   done
 fi
-if [ -f "$par/recorded" ]; then sections=(); fi
+if [ -n "${PARITY_CASES:-}" ]; then
+  [[ $PARITY_CASES =~ ^([1-9][0-9]*)/([1-9][0-9]*)$ ]] && [ "${BASH_REMATCH[1]}" -le "${BASH_REMATCH[2]}" ] ||
+    { echo "PARITY_CASES takes <i>/<n> with 1 <= i <= n: '$PARITY_CASES'" >&2; exit 2; }
+  mine=()
+  for ((i = ${PARITY_CASES%/*} - 1; i >= 0 && i < ${#sections[@]}; i += ${PARITY_CASES#*/})); do mine+=("${sections[i]}"); done
+  sections=("${mine[@]}")
+fi
+# A section a kept recording already holds is not recorded again.
+unrecorded=()
+for s in "${sections[@]}"; do [ -f "$corpus/$s/.recorded" ] || unrecorded+=("$s"); done
+sections=("${unrecorded[@]}")
 compare=()
 if [ -n "$at_call" ]; then
   compare=(PARITY_COMPARE="$here/parity-replay.sh" PARITY_PROGRAM="$real/bin/${program##*/}")
@@ -125,8 +140,8 @@ for s in "${sections[@]}"; do
     *) if [ ${#n[@]} -gt 0 ]; then ok "$s: calls recorded" "${#n[@]}"; else bad "$s: calls recorded" 0 'at least one'; fi ;;
   esac
   if [ -e "$corpus/$s/lost" ]; then bad "$s: every call filed" lost filed; fi
+  : > "$corpus/$s/.recorded"
 done
-: > "$par/recorded"
 
 # Calls that differ in nothing but their random session id are one case.
 distinct_calls() { # -> one folder per distinct call; with a share only the calls it holds
