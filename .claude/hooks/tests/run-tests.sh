@@ -40,37 +40,62 @@ done
 case "$jobs" in ''|*[!0-9]*|0) echo "--jobs takes a whole number from 1: '$jobs'" >&2; exit 2 ;; esac
 
 # The parts of the full run where one run is too long, each at most one run of its own (--part <n>): section names,
-# VAR=value words first. A section no line names runs in one more part at the end, so none drops out. A section that
-# alone runs past 150 s stands alone (ww3d/playbook#750). The pre-tool-parity lines go in this order: 0/1 records,
+# VAR=value words first. A section no line names runs in one more part at the end, so none drops out. A part stays
+# within 150 s (ww3d/playbook#750). The pre-tool-parity lines go in this order: the 0/1 ones record, a third each,
 # the others compare that recording.
 parts=(
   'guard-kill-commands guard-kill-background-run'
-  'guard-kill-grant'
+  'guard-kill-grant guard-kill-grant-clones'
   'cut-list cut-repeat guard-kill-session'
-  'require-receipt'
+  'require-receipt require-receipt-green-lines require-receipt-after-compaction'
   'require-rule-read-compact-lock require-rule-read-tool-calls record-rule-read segments settings-and-rule-index'
   'successor-restore session-state-claims'
-  'succession-start'
+  'succession-start succession-start-fallback'
   'revive harness-parity'
-  'compact-state-restore-carriers'
+  'compact-state-restore-carriers compact-state-restore-carriers-saved'
   'cut-report'
   'cut-at-once pb-copy run-folder-sweep ticks-bare-guard'
   'remind-kind-place remind-before-compact require-rule-read-local-rules require-rule-read-receipt'
   'guard-shared-tmp guard-shared-tmp-timing guard-kill-timing hook-budget hook-stdin hook-tmpdir read-confirm'
   'require-rule-read-review-rounds require-rule-read-skill-gates'
-  'ticks'
-  'compact-state-save-restore'
+  'ticks ticks-guard ticks-lists'
+  'ticks-call-limit ticks-check'
+  'ticks-core-boxes'
+  'compact-state-save-restore compact-state-save-restore-rules'
+  'compact-state-save-restore-cursor compact-state-save-restore-fail-open'
+  'compact-state-save-restore-helper compact-state-save-restore-extraction'
   'session-state-save'
-  'save-restore-gaps'
+  'session-state-save-fetch session-state-save-chat-points'
+  'session-state-save-transcript'
+  'session-state-save-boundary'
+  'save-restore-gaps save-restore-gaps-parts'
+  'save-restore-gaps-compaction'
   'block-announce-end'
-  'require-rule-read-review-post'
-  'post-tool-parity'
-  'stop-parity'
-  'PARITY_PART=0/1 pre-tool-parity'
-  'PARITY_PART=1/4 pre-tool-parity'
-  'PARITY_PART=2/4 pre-tool-parity'
-  'PARITY_PART=3/4 pre-tool-parity'
-  'PARITY_PART=4/4 pre-tool-parity'
+  'block-announce-end-corpus-log block-announce-end-rewake'
+  'require-rule-read-review-post require-rule-read-review-post-gh-api'
+  'require-rule-read-review-post-targets'
+  'PARITY_CASES=1/2 post-tool-parity'
+  'PARITY_CASES=2/2 post-tool-parity'
+  'PARITY_CASES=1/5 stop-parity'
+  'PARITY_CASES=2/5 stop-parity'
+  'PARITY_CASES=3/5 stop-parity'
+  'PARITY_CASES=4/5 stop-parity'
+  'PARITY_CASES=5/5 stop-parity'
+  'PARITY_PART=0/1 PARITY_CASES=1/3 pre-tool-parity'
+  'PARITY_PART=0/1 PARITY_CASES=2/3 pre-tool-parity'
+  'PARITY_PART=0/1 PARITY_CASES=3/3 pre-tool-parity'
+  'PARITY_PART=1/12 pre-tool-parity'
+  'PARITY_PART=2/12 pre-tool-parity'
+  'PARITY_PART=3/12 pre-tool-parity'
+  'PARITY_PART=4/12 pre-tool-parity'
+  'PARITY_PART=5/12 pre-tool-parity'
+  'PARITY_PART=6/12 pre-tool-parity'
+  'PARITY_PART=7/12 pre-tool-parity'
+  'PARITY_PART=8/12 pre-tool-parity'
+  'PARITY_PART=9/12 pre-tool-parity'
+  'PARITY_PART=10/12 pre-tool-parity'
+  'PARITY_PART=11/12 pre-tool-parity'
+  'PARITY_PART=12/12 pre-tool-parity'
 )
 listed=" ${parts[*]} " rest=""
 for f in "$here"/cases/*.sh; do
@@ -91,13 +116,13 @@ if [ -n "$part" ]; then
   for w in "${words[@]}"; do
     case "$w" in *=*) export "${w?}" ;; *) names+=("$w") ;; esac
   done
-  # The slices of pre-tool-parity share one recording per head outside the run folders; the recording part starts
+  # The slices of pre-tool-parity share one recording per head outside the run folders; the first recording part starts
   # it anew, and a slice never compares the recording of another head.
   if [[ ${parts[part - 1]} == PARITY_PART=* ]]; then
     recordings="$repo_root/artifacts/tmp/pre-tool-parity"
     head="$(git -C "$repo_root" rev-parse --short=12 HEAD)"
     export PARITY_WORK="$recordings/$head"
-    [ "$PARITY_PART" != 0/1 ] || rm -rf "$recordings"
+    if [ "$PARITY_PART" = 0/1 ] && [[ ${PARITY_CASES:-1/1} == 1/* ]]; then rm -rf "$recordings"; fi
   fi
 fi
 

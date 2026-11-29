@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # The parsers of pb-hook give what the scripts they port give (ww3d/playbook#734): parity-parsers.sh [section ...]
-# Run it through `parity.sh parsers`. The named sections (default: the four that exercise the parsers) run once,
+# Run it through `parity.sh parsers`. The named sections (default: those that exercise the parsers) run once,
 # and the corpus is every command line they hand to a hook or to one of the awk programs, the forms of
 # param-forms.txt and the lines of parsers-extra.txt. Each text then goes to both sides: `segments` in both
 # modes, `bg-run` and the seven parts of lib/heredoc.sh. The scripts read it under the C locale, as pb-hook does.
@@ -51,8 +51,10 @@ RECORD
 
   echo "== parser parity: the command lines of the hook sections =="
   sections=("$@")
-  [ ${#sections[@]} -gt 0 ] ||
-    sections=(segments guard-kill-background-run guard-kill-commands require-rule-read-review-post)
+  if [ ${#sections[@]} -eq 0 ]; then
+    sections=(segments guard-kill-background-run guard-kill-commands)
+    for f in "$here"/cases/require-rule-read-review-post*.sh; do f="${f##*/}"; sections+=("${f%.sh}"); done
+  fi
   for s in "${sections[@]}"; do
     mkdir -p "$par/own/$s" "$seen/$s"
     # The section's own verdicts are its own run's business: here only its texts count.
