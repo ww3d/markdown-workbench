@@ -78,7 +78,7 @@
       `aged: D days old (limit 30)`, and `ages: N PRs, D days` below.
       PRs are counted as get-audit-due.ps1 counts them: squash-merge commits
       whose subject ends in `(#n)` and `Merge pull request #n` commits, on
-      `git log --first-parent`. Where that
+      `git log --first-parent`; playbook sync PRs are left out. Where that
       count is not computable (no default branch, the commit is not in the
       history) the days alone decide and the Note says `PRs unknown`.
       `exempt: roadmap place` or `exempt: named trigger` where the point
@@ -1024,7 +1024,7 @@ $prMergesSince = {
                     foreach ($entry in $history) {
                         $part = $entry -split ' ', 3
                         $script:firstParentIndex[$part[0]] = $script:firstParentPrTime.Count
-                        $isPr = $part.Count -eq 3 -and $part[2] -match $prSubjectPattern
+                        $isPr = $part.Count -eq 3 -and $part[2] -match $prSubjectPattern -and $part[2] -notmatch $syncSubjectPattern
                         $script:firstParentPrTime.Add($(if ($isPr) { [long]$part[1] } else { -1L }))
                     }
                 }
@@ -1039,8 +1039,10 @@ $prMergesSince = {
             } else {
                 $log = @(& $withUtf8Output { & git -C $root log --first-parent --reverse --format='%ct %s' "$Sha..$backlogRef" 2>$null })
                 if ($LASTEXITCODE -eq 0) {
-                    $prMergesCache[$Sha] = [long[]]@($log | Where-Object { ($_ -split ' ', 2)[1] -match $prSubjectPattern } |
-                            ForEach-Object { [long]($_ -split ' ', 2)[0] })
+                    $prMergesCache[$Sha] = [long[]]@($log | Where-Object {
+                            $subject = ($_ -split ' ', 2)[1]
+                            $subject -match $prSubjectPattern -and $subject -notmatch $syncSubjectPattern
+                        } | ForEach-Object { [long]($_ -split ' ', 2)[0] })
                 }
             }
         } catch {
@@ -1062,6 +1064,7 @@ if (Test-Path -LiteralPath $backlogFile -PathType Leaf) {
     $backlogThreshold = $auditSettings.Threshold
     $backlogRef = $auditSettings.CountRef
     $prSubjectPattern = $auditSettings.PrSubjectPattern
+    $syncSubjectPattern = $auditSettings.SyncSubjectPattern
     $backlogLines = @((Get-Content -LiteralPath $backlogFile -Raw) -split "`r?`n")
 
     # Commit time per line, from `git blame --line-porcelain`: each line's

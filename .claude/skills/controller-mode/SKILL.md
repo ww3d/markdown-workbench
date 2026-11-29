@@ -2,9 +2,9 @@
 name: controller-mode
 description: 'Steuernde Session fuer ein Repo: /controller-mode [repo] [design=wert] [review=wert]. Startet Design-, Dev- und Review-Sessions per Skill-Zeile, prueft sie am PR und merged nach dem Merge-Gate. Triggert bei "/controller-mode", "controller mode", "controller-modus". Nur fuer GitHub-Repos.'
 metadata:
-  version: "5.1.0"
+  version: "5.2.0"
   source: ww3d/playbook
-  checksum: "sha256:239d8f355659f05f07f79278310989ef240b68cdba9f8b1d1819ff9b6d12e317"
+  checksum: "sha256:a2902d52051173ab6dbaa9c08e13ea8c0dcc169d0df17640fff938f06f671cee"
   # Written by ./scripts/check-skill-budget.ps1 -UpdateMeasurement, which needs an
   # ANTHROPIC_API_KEY; every later run recomputes the value and reports drift. Empty means no
   # real measurement has run yet - an invented number would be the false green this gate is against.
@@ -66,7 +66,7 @@ der Wecker ist nur Rueckfall.
 | Sitz | Startzeile |
 |---|---|
 | Controller | `/controller-mode <owner/repo> [design=<wert>] [review=<wert>]` (`.agents/rules/controller.md` § "Modes") |
-| Design | `/ccweb-prompt <owner/repo> #<N>` (oder die Aufgabe) |
+| Design | `/ccweb-prompt <owner/repo> #<N> [product=<owner/repo>]` (oder die Aufgabe) |
 | Dev | `/dev-task <owner/repo>#<N>` oder `/dev-task "<auftrag>"` |
 | Review | `/pr-poll-review <owner/repo>#<PR>` |
 | Audit | `/state-audit` im Ziel-Repo |

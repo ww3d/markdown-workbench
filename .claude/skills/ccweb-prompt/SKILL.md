@@ -2,9 +2,9 @@
 name: ccweb-prompt
 description: 'Design-Session: fuehrt die Design-Runde, schreibt Decision-Log, Zeilen-Datei und Spec-Datei, legt das Tracking Issue an und pusht alles auf einen Branch; die Spec ist der Auftrag, Startzeile /dev-task [repo]#[N]. Triggert bei "prompt fuer ccweb", "bau mir einen task", "prompt fuer issue #N", "prompt generieren", "task.md bauen", "design-runde". Nur fuer GitHub-Repos.'
 metadata:
-  version: "13.0.1"
+  version: "13.1.0"
   source: ww3d/playbook
-  checksum: "sha256:73a060bcc62146a9bbfdc1f61f55c161037390625e7c084f158f366b18e21f09"
+  checksum: "sha256:2dedfe2b2ae23a54f3414cafb5297d09896ec072e93ca6009f2fea0083978055"
   # Written by ./scripts/check-skill-budget.ps1 -UpdateMeasurement, which needs an
   # ANTHROPIC_API_KEY; every later run recomputes the value and reports drift. Empty means no
   # real measurement has run yet - an invented number would be the false green this gate is against.
@@ -29,6 +29,10 @@ metadata:
 **Audit** (`.agents/rules/audit.md` § "State Audit"): vor jedem Design der Schnell-Check, der volle
 Audit nur, wenn er faellig ist — nach Skill `state-audit`.
 
+- **Produkt-Repo:** Schnell-Check und Schranke laufen auf dem Repo des Produkts, das die Runde entwirft —
+  `product=<owner/repo>` der Startzeile, ohne es das Repo des Tracking Issues —, in seinem Checkout, ohne
+  Checkout in einem Blobless-Klon (`git clone --filter=blob:none`). Die Runde schreibt `Product: <owner/repo>`
+  unter `## Design` des Tracking Issues; ein Nachfolger liest es dort.
 - **Faellig** → der volle Audit ist der erste Auftrag, nicht das Design. Im Controller-Modus fragt
   die Design-Session den Controller und liest danach das Ergebnis `docs/audit/state-*.md` am Head.
 

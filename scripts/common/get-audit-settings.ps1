@@ -3,7 +3,8 @@
 <#
 .SYNOPSIS
     Resolve what the audit scripts count with: the PR threshold, the default
-    branch and the pattern that tells a merged PR from any other commit.
+    branch and the patterns that tell a merged PR and a playbook sync PR from
+    any other commit.
 
 .DESCRIPTION
     get-audit-due.ps1 and get-audit-worklist.ps1 both count merged pull requests
@@ -37,6 +38,9 @@
     - PrSubjectPattern: a commit subject counts as a merged PR when it ends in
       `(#<n>)` (squash merge) or starts with `Merge pull request #<n>` (merge
       commit).
+    - SyncSubjectPattern: the subject of a playbook sync PR
+      (`chore(playbook-sync):`); the audit scripts leave these out of every
+      count. The one place of that pattern.
 
     This script is deliberately SELF-CONTAINED - it imports no module, because
     it is mirrored into every consumer via scripts/common/.
@@ -56,7 +60,7 @@
 
 .OUTPUTS
     [pscustomobject] with Threshold ([int]), Branch, CountRef, PrSubjectPattern,
-    FullRun, Platforms ([string[]]), FilteredRun and GuardClasses;
+    SyncSubjectPattern, FullRun, Platforms ([string[]]), FilteredRun and GuardClasses;
     with -PlatformList the names as [string].
 
 .EXAMPLE
@@ -171,12 +175,13 @@ try {
 $global:LASTEXITCODE = 0
 
 [pscustomobject]@{
-    Threshold        = $threshold
-    Branch           = if ($Branch) { "$Branch" } else { $null }
-    CountRef         = $countRef
-    PrSubjectPattern = '\(#\d+\)\s*$|^Merge pull request #\d+'
-    FullRun          = $fullRun
-    Platforms        = $platforms
-    FilteredRun      = $filteredRun
-    GuardClasses     = $guardClasses
+    Threshold          = $threshold
+    Branch             = if ($Branch) { "$Branch" } else { $null }
+    CountRef           = $countRef
+    PrSubjectPattern   = '\(#\d+\)\s*$|^Merge pull request #\d+'
+    SyncSubjectPattern = '^chore\(playbook-sync\):'
+    FullRun            = $fullRun
+    Platforms          = $platforms
+    FilteredRun        = $filteredRun
+    GuardClasses       = $guardClasses
 }
