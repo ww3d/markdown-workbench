@@ -9,11 +9,11 @@
 . "$(dirname "${BASH_SOURCE[0]}")/../session-state-save-setup.sh"
 
 # The haystack: linked issues one level deep, each body fetched once; the further channel.
-tx4="$fix/ss4.jsonl"; fresh; { said 'Ich baue zuerst den Abgleich ueber alle verlinkten Issues und dann die Liste.'; said 'Ich schreibe den Kanal-Text.'; } > "$tx4"
+tx4="$fix/ss4.jsonl"; fresh; { said 'Ich baue zuerst den Abgleich ueber alle verlinkten Issues und dann die Liste.'; said 'Ich schreibe den Kanal-Text heute neu.'; } > "$tx4"
 body ww3d_playbook_4 'Siehe #5 und ww3d/other#6 und https://github.com/ww3d/playbook/issues/5'
 body ww3d_playbook_5 'Ich baue zuerst den Abgleich ueber alle verlinkten Issues und dann die Liste. Siehe #7.'
 body ww3d_other_6 'nichts'
-body ww3d_playbook_7 'Ich schreibe den Kanal-Text.'
+body ww3d_playbook_7 'Ich schreibe den Kanal-Text heute neu.'
 : > "$forge/calls.log"
 SS_SESSION=ss4 save --carrier ww3d/playbook#4 --carrier ww3d/playbook#4 --transcript "$tx4"
 check_not_contains 'haystack: a linked body carries a candidate' 'den Abgleich' "$(SS_SESSION=ss4 list)"
@@ -22,17 +22,19 @@ expect 'haystack: each body is fetched once' 3 "$(sort -u "$forge/calls.log" | w
 expect 'haystack: a carrier named twice is fetched once, a link named twice too' 3 "$(wc -l < "$forge/calls.log" | tr -d ' ')"
 chan="$fix/ss-chan.sh"
 # shellcheck disable=SC2016 # the stub's own $1
-printf '#!/usr/bin/env bash\n[ "$1" = text ] && echo "Ich schreibe den Kanal-Text."\n' > "$chan"
+printf '#!/usr/bin/env bash\n[ "$1" = text ] && echo "Ich schreibe den Kanal-Text heute neu."\n' > "$chan"
 PLAYBOOK_CARRIER_TEXT_CMD="bash $chan" SS_SESSION=ss4 save --carrier ww3d/playbook#4 --transcript "$tx4"
 expect 'channel: the further channel carries the rest, exit 0' 0 "$rc"
+expect 'channel: the further channel carries the rest, no box open' 0 "$(SS_SESSION=ss4 list | grep -c '^- \[ \]')"
 check_not_contains 'channel: with the command set, no not-checked line' 'further channel: not checked' "$out"
 PLAYBOOK_CARRIER_TEXT_CMD="false" SS_SESSION=ss4b save --carrier ww3d/playbook#4 --transcript "$tx4"
 check_contains 'channel: a failing command is named, not fatal' 'further channel: not checked (PLAYBOOK_CARRIER_TEXT_CMD failed' "$out"
-expect 'channel: a failing command keeps the exit of the boxes' 3 "$rc"
+expect 'channel: a failing command keeps the exit of the boxes, 0' 0 "$rc"
+check_contains 'channel: the box the channel would hold stays open' 'Kanal-Text' "$(SS_SESSION=ss4b list)"
 body ww3d_playbook_8 'Siehe #999'
 SS_SESSION=ss4c save --carrier ww3d/playbook#8 --transcript "$tx4"
 check_contains 'haystack: an unreadable linked issue is a line, not an error' 'linked not read: ww3d_playbook_999' "$out"
-expect 'haystack: an unreadable linked issue keeps exit 3' 3 "$rc"
+expect 'haystack: an unreadable linked issue keeps exit 0' 0 "$rc"
 
 # Read errors: exit 2 and what was missing.
 SS_SESSION=ss5 save --carrier ww3d/playbook#404 --transcript "$tx4"
@@ -64,7 +66,7 @@ expect 'cache: ETag and body are one file, so a pair cannot part' 'ww3d_playbook
 SS_SESSION=ss50 save --carrier ww3d/playbook#50 --transcript "$tx50"
 expect 'cache: the second save asks again, both answers are 304' '4 2' \
   "$(grep -c 'issues/5[01]$' "$forge/calls.log") $(wc -l < "$forge/calls-304.log" | tr -d ' ')"
-expect 'cache: the second save finds the same box as the first' 3 "$rc"
+expect 'cache: the second save keeps the same box as the first' '0 1' "$rc $(SS_SESSION=ss50 list | grep -c '^- \[ \]')"
 body ww3d_playbook_51 '## Open points
 - [ ] zweiter Stand'
 SS_SESSION=ss50 save --carrier ww3d/playbook#50 --transcript "$tx50"
@@ -74,7 +76,7 @@ check_contains 'cache: the changed body is the one read' 'zweiter Stand' "$(tail
 # A cache that cannot be written is no error: the body is read without it.
 rm -rf "$fix/state-cache"; : > "$fix/state-cache"
 SS_SESSION=ss50 save --carrier ww3d/playbook#50 --transcript "$tx50"
-expect 'cache: an unwritable cache folder does not fail the save' 3 "$rc"
+expect 'cache: an unwritable cache folder does not fail the save' 0 "$rc"
 rm -f "$fix/state-cache"
 
 finish

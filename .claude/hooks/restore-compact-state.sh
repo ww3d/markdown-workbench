@@ -13,22 +13,14 @@
 #               leaves) is read from the cursor of its last save, the open boxes of its list come along; lock and
 #               marker cut=clear, the lock without a line count.
 #
-#   <project>/.agent/state/<session>-restore.md, rebuilt at every compaction, eight sections:
-#     Step and todos          the work step: the last own text before the compaction; the last skill call or slash
-#                             command; the last todo state
-#     Rule files to reread    the files read before the compaction (save-compact-state.sh saved the list)
-#     History without a carrier  a box per sentence, message, helper result or own promise since the cursor that
-#                             no carrier of the last save holds ("unchecked" where the last check line says the
-#                             transcript was not readable)
-#     Carriers changed since checked  a box per carrier another hand changed after the last save; changes the
-#                             session's own write calls made do not count; then PLAYBOOK_CARRIER_TEXT_CMD changed
-#     The maintainer's sentences, Messages of other sessions, Helper results - since the cursor, each entry whole
-#     Tool additions          the output of PLAYBOOK_CARRIER_TEXT_CMD extra, verbatim
+#   <project>/.agent/state/<session>-restore.md and <session>-restore-all.md, rebuilt at every compaction by the one
+#   writer lib/restore.sh (sections and byte limits there): restore.md at most 10,000 bytes, restore-all.md the whole
+#   view of the cut's list ticks/<session>/cut-<n>.md, every entry verbatim.
 #
-# The session reads the file and .agents/rules/chat.md in full - require-rule-read.sh holds its tool calls until
+# The session reads restore.md and .agents/rules/chat.md in full - require-rule-read.sh holds its tool calls until
 # then (the lock <gate>/<session>-compact-lock, `need=compact.restore <path>`, `need=chat <path>`) - and carries
-# or closes each box with ticks.sh close (the file is a list of the tick tool, its side list <session>-restore.json);
-# pb-hook stop warns at the turn end while a box is open (ticks.sh guard).
+# or closes each open entry of the cut's list with ticks.sh close; pb-hook stop warns at the turn end while one is
+# open (ticks.sh count).
 # The marker <gate>/<session>-cut-pending starts the report after the cut (session-state.sh report); a marker an
 # earlier compaction left is reported first, with done false. Then it is written with restore=pending, before the
 # transcript is read, and replaced by its full content at the end; after a compaction the cut's own line is then
@@ -200,8 +192,11 @@ cut_head="cut=compact"; [ "$src" != clear ] || cut_head="cut=clear"$'\n'"predece
 # The cut's own name and the time of this hook, which its report line carries: the boundary is not written yet.
 cut_id="$(date +%s)-$$-$RANDOM"; cut_at="$(date -u +%Y-%m-%dT%H:%M:%SZ 2>/dev/null)"
 lines=0; [ -z "$transcript" ] || [ ! -r "$transcript" ] || lines="$(wc -l < "$transcript" | tr -d ' ')"
+rs_fail="" # what this hook could not write, said at its end, each file once
+rs_unwritten() { case ", $rs_fail, " in *", $1, "*) ;; *) rs_fail="${rs_fail:+$rs_fail, }$1" ;; esac; }
 printf '%s\nat=%s\nfrom=%s\ntranscript=%s\nrestore=pending\nstopHolds=0\n' "$cut_head" \
-  "$(date -u +%Y-%m-%dT%H:%M:%SZ 2>/dev/null)" "$lines" "$transcript" > "$cut_marker" 2>/dev/null || true
+  "$(date -u +%Y-%m-%dT%H:%M:%SZ 2>/dev/null)" "$lines" "$transcript" > "$cut_marker" 2>/dev/null \
+  || rs_unwritten "$cut_marker"
 work="$(hook_mktemp -d restore-state 2>/dev/null)" || exit 0
 trap 'rm -rf "$work"' EXIT
 stamp="$(date -u +%Y-%m-%dT%H%MZ 2>/dev/null)" || stamp=""
@@ -253,6 +248,10 @@ restore_timed() { # seconds, function, arguments...
 gather_args=("" 1 "" "")
 [ -n "$note" ] || gather_args=("$hist_tx" "$state_start" "$checked" "$checked_at" ${carriers[@]+"${carriers[@]}"})
 budget_left; avail=$((left - reserve))
+# The match runs against the carrier text of the last save, no forge; the forge's checks only with 20 s left
+# (ww3d/playbook#750, decision 3).
+export STATE_CARRIERS_FILE="$state_dir/ticks/${hist:-$session}/carriers.txt" STATE_GATHER_FORGE=1; rs_skipped=0
+if [ "$avail" -lt 20 ]; then STATE_GATHER_FORGE=0; [ -z "${rs_checked_at:-${checked_at:-}}" ] || rs_skipped=${#carriers[@]}; fi
 if [ "$avail" -gt 0 ]; then
   export CLAUDE_PROJECT_DIR="${CLAUDE_PROJECT_DIR:-$root}" STATE_TOOL_TIMEOUT=$((avail > 62 ? 60 : avail > 2 ? avail - 2 : 1))
   restore_timed "$avail" state_restore_gather "$work" "${gather_args[@]}"; [ $? -ne 124 ] || { cut_short=1; short_to="$lines"; }
@@ -306,7 +305,9 @@ rs_steps=""
 if [ -z "$note" ]; then
   budget_left; avail=$((left - reserve))
   if [ "$avail" -gt 0 ]; then
-    rs_steps="$(timeout "$avail" jq -nRr "$state_step_jq" < "$hist_tx" 2>/dev/null)"; [ $? -ne 124 ] || { cut_short=1; short_to="$lines"; }
+    { grep "${state_step_grep[@]}" -- "$hist_tx" || [ $? -eq 1 ]; } > "$work/steps.jsonl"
+    rs_steps="$(timeout "$avail" jq -nRr "$state_step_jq" < "$work/steps.jsonl" 2>/dev/null)"
+    [ $? -ne 124 ] || { cut_short=1; short_to="$lines"; }
     rs_steps="${rs_steps//$'\r'/}"
   else cut_short=1; short_to="$lines"; fi
 fi
@@ -316,17 +317,19 @@ incomplete_box() { # -> global rs_incomplete, empty where the restore is whole
   [ -z "$cut_short" ] || rs_incomplete="- [ ] Restore unvollstaendig (Frist $budget s): L$first-L$short_to nicht abgeglichen — jetzt \`bash .claude/hooks/session-state.sh save\`"
 }
 incomplete_box
-state_restore_render "$work" | mask > "$work/restore.md" 2>/dev/null
+state_restore_render "$work" | mask > "$work/restore.md" 2>/dev/null || rs_unwritten "the whole restore file"
 # The restore file is a list of the tick tool (ww3d/playbook#688); should that fail, the plain file stands without one.
 # A list another call holds is waited for 10 s, within the seconds the list gets (at least 5). After /clear the open
 # boxes of the list the session before it left come along.
-state_unexamined="$(state_unexamined_new "$work/cand.jsonl" "$(state_unexamined_mark "$state_dir" "${hist:-$session}")" "$hist_tx" 2>/dev/null)"
+# A mark not moved on is said: the next restore counts these entries again (ww3d/playbook#764).
+state_unexamined="$(state_unexamined_new "$work/cand.jsonl" "$(state_unexamined_mark "$state_dir" "${hist:-$session}")" "$hist_tx" 2>/dev/null)" \
+  || rs_unwritten "the mark of the entries read (the next restore counts them again)"
 # The event of this cut: the uuid of the transcript's last line; a restore built anew for the same stand has the same.
 rs_event="$(tail -n 1 "$transcript" 2>/dev/null | jq -r '.uuid // empty' 2>/dev/null | tr -d '\r')"
 prev_list=""
 if [ "$src" = clear ] && [ -n "$hist" ]; then prev_list="$(CLAUDE_PROJECT_DIR="$root" cutlist_latest "$hist")"; [ -z "$prev_list" ] || prev_list="$(ticks_side "$prev_list")"; fi
 budget_left; list_s=$((left > 5 ? left : 5))
-CLAUDE_PROJECT_DIR="$root" TICKS_LOCK_WAIT=10 STATE_EVENT="$rs_event" state_unexamined="$state_unexamined" \
+CLAUDE_PROJECT_DIR="$root" TICKS_LOCK_WAIT=10 STATE_EVENT="$rs_event" state_unexamined="$state_unexamined" rs_title="$rs_title" rs_skipped="$rs_skipped" \
   restore_timed "$list_s" state_restore_list "$work/restore.md" "$restore" "$session" "$src" \
   "${hist:-$session}" "$work/open.jsonl" "$work" "$prev_list" 2>/dev/null
 list_rc=$?
@@ -335,11 +338,13 @@ if [ "$list_rc" -ne 0 ]; then
   if [ "$list_rc" -eq 124 ] && [ -z "$cut_short" ]; then
     cut_short=1; short_to="$lines"; incomplete_box; state_restore_render "$work" | mask > "$work/restore.md" 2>/dev/null
   fi
-  mv -f "$work/restore.md" "$restore" 2>/dev/null || exit 0
-  rm -f "$(ticks_side "$restore")"; CLAUDE_PROJECT_DIR="$root" ticks_register "$restore" 2>/dev/null
+  restore_plain "$work/restore.md" "$restore" 2>/dev/null || exit 0
+  rm -f "$(ticks_side "${restore%.md}-all.md")"; CLAUDE_PROJECT_DIR="$root" ticks_register "${restore%.md}-all.md" 2>/dev/null
 fi
-n="$(wc -l < "$restore" 2>/dev/null | tr -d ' ')" || n="?"
-open="$(state_restore_open "$restore")"
+n="$(restore_bytes "$restore")"
+if [ "$list_rc" -eq 0 ]; then open="$(CLAUDE_PROJECT_DIR="$root" restore_open_count "$session" "$work" 2>/dev/null)"
+else open="$(CLAUDE_PROJECT_DIR="$root" ticks_count "$session" 2>/dev/null)"; fi
+[[ $open =~ ^[0-9]+$ ]] || open="$(state_restore_open "$restore")"
 # chat.md belongs to the lock too (ww3d/playbook#621): the next answer to the maintainer follows its rules.
 chat_need=""; chat=""
 if [ -f "$root/.agents/rules/chat.md" ]; then win "$root/.agents/rules/chat.md"; chat="$shown"; chat_need="need=chat $chat"$'\n'; fi
@@ -349,35 +354,36 @@ incomplete=""; [ -z "$cut_short" ] || incomplete="incomplete=$budget"$'\n'
 if [ "$src" = clear ]; then
   # No boundary follows /clear: the lock carries no line count, so the net for a sub-agent's compaction does not apply;
   # the transcript keys the valve per turn.
-  printf 'cut=clear\ntranscript=%s\nneed=compact.restore %s\n%s' "$transcript" "$shown" "$chat_need" > "${gate_dir}/${session}-compact-lock" 2>/dev/null || true
+  printf 'cut=clear\ntranscript=%s\nneed=compact.restore %s\n%s' "$transcript" "$shown" "$chat_need" > "${gate_dir}/${session}-compact-lock" 2>/dev/null \
+    || rs_unwritten "${gate_dir}/${session}-compact-lock"
   c_saved=false; [ -z "${checked:-}" ] || c_saved=true
   c_hist='read'; [ -z "$note" ] || c_hist='unreadable'
   printf 'cut=clear\npredecessor=%s\nat=%s\nfrom=%s\ntranscript=%s\nrestore=%s\nneed=compact.restore\n%s%ssaved=%s\nhistory=%s\nstopHolds=0\n' \
     "$hist" "$(date -u +%Y-%m-%dT%H:%M:%SZ 2>/dev/null)" "$lines" "$transcript" "$restore" "${chat:+need=chat$'\n'}" "$incomplete" \
-    "$c_saved" "$c_hist" > "$cut_marker" 2>/dev/null || true
-  hint="After /clear: read $shown ($n lines, $open open boxes) in full with the Read tool before the next step, in parts with offset and limit where it is too large for one read. It holds, from the cursor of the last save of the session before /clear, what /clear dropped - the maintainer's sentences, messages of other sessions and helper results whole, what no carrier holds, the carriers another hand changed and the step."
+    "$c_saved" "$c_hist" > "$cut_marker" 2>/dev/null || rs_unwritten "$cut_marker"
+  hint="After /clear: read $shown ($n bytes, at most 10,000; $open open entries) in full with the Read tool before the next step, in one read. It holds, from the cursor of the last save of the session before /clear, the step, the maintainer's newest sentences verbatim and the open entries as lines, the newest first; ${restore%.md}-all.md beside it holds everything whole, messages and helper results included."
 else
   printf 'from=%s\nto=%s\ntranscript=%s\nneed=compact.restore %s\n%s' "$from" "$lines" "$transcript" "$shown" "$chat_need" \
-    > "${gate_dir}/${session}-compact-lock" 2>/dev/null || true
+    > "${gate_dir}/${session}-compact-lock" 2>/dev/null || rs_unwritten "${gate_dir}/${session}-compact-lock"
   # The report below gets its own 10 s: the budget of 75 s and these stay under the 90 s of settings.json.
   report_s=10
   # The marker of this compaction: pb-hook stop turns it into the report once the restore is done.
   printf 'cut=compact\ncutId=%s\ncutAt=%s\nat=%s\nfrom=%s\ntranscript=%s\nrestore=%s\nneed=compact.restore\n%s%sstopHolds=0\n' \
     "$cut_id" "$cut_at" "$(date -u +%Y-%m-%dT%H:%M:%SZ 2>/dev/null)" "$lines" "$transcript" "$restore" "${chat:+need=chat$'\n'}" \
-    "$incomplete" > "$cut_marker" 2>/dev/null || true
+    "$incomplete" > "$cut_marker" 2>/dev/null || rs_unwritten "$cut_marker"
   # The cut's line at once, not free (question 2066): a session that ends before its first turn end leaves no silent
-  # cut. The marker stays; the turn end completes the line. Without jq the report would drop the marker.
+  # cut. The marker stays; the turn end completes the line. Without jq the turn end writes the bare line.
   if command -v jq >/dev/null 2>&1; then
     CLAUDE_PROJECT_DIR="$root" timeout "$report_s" bash "$here/session-state.sh" report --undone --session "$session" \
       ${transcript:+--transcript "$transcript"} > /dev/null 2>&1 || true
   fi
-  hint="After the compaction: read $shown ($n lines, $open open boxes) in full with the Read tool before the next step, in parts with offset and limit where it is too large for one read. It holds, from the cursor of the last save, what the summary can lose - the maintainer's sentences, messages of other sessions and helper results whole, what no carrier holds, the carriers another hand changed, the step, the todos and the rule files to read again - and it comes before the summary."
+  hint="After the compaction: read $shown ($n bytes, at most 10,000; $open open entries) in full with the Read tool before the next step, in one read. It holds, from the cursor of the last save, the step, the todos, the rule files to read again, the maintainer's newest sentences verbatim and the open entries as lines, the newest first; ${restore%.md}-all.md beside it holds everything whole, messages and helper results included. It comes before the summary."
 fi
-parts="$(state_read_parts "$restore")"
-[ -z "$parts" ] || hint="$hint It is above 25,000 tokens: read it in these parts, each with the Read tool's offset and limit - $parts."
 both="it is"; [ -z "$chat" ] || { hint="$hint Read $chat in full as well: the next answer to the maintainer follows it."; both="both are"; }
 hint="$hint Until $both read in full, require-rule-read.sh holds this session's tool calls; while a box stays open, pb-hook stop warns at the turn end. Carry each box to a carrier or close it with bash .claude/hooks/ticks.sh close <id> erledigt <reference> | gelesen <change ids> <sentence why nothing is to do> | ungeprueft <reason> --list $shown; a tick written by hand counts as open."
 [ -z "$note" ] || hint="$hint Only partly written: $note."
+# What this hook could not write is said, to the session and to the maintainer (ww3d/playbook#764).
+[ -z "$rs_fail" ] || hint="$hint Not written: $rs_fail."
 printf '{"systemMessage":"%s","hookSpecificOutput":{"hookEventName":"SessionStart","additionalContext":"%s"}}\n' \
-  "$(esc "Restore written: $shown ($n lines, $open open boxes)")" "$(esc "$(printf '%s' "$hint" | mask)")"
+  "$(esc "Restore written: $shown ($n bytes, $open open entries)${rs_fail:+; not written: $rs_fail}")" "$(esc "$(printf '%s' "$hint" | mask)")"
 exit 0

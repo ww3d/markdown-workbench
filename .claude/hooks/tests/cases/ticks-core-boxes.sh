@@ -56,7 +56,7 @@ echo "== a stand box of the restore file closes where the stand check no longer 
 # q1889 a, point 1: the carrier's open box "PR o/r#3 laeuft noch" against the merged pull request o/r#3; the fix
 # removes the very line a core would need, so the box closes at a carrier of the last save once the check is clean.
 new_world; : > "$TICKS_TRANSCRIPT"; tool_call toolu_S
-world_set '.issues["o/r#1"].body = "Traeger\n\n## Open points\n\n- [ ] PR o/r#3 laeuft noch" | .issues["o/r#3"].state = "MERGED"'
+world_set '.issues["o/r#1"].body = "Traeger\n\n## Open points\n\n- [ ] Own PR: o/r#3 laeuft noch" | .issues["o/r#3"].state = "MERGED"'
 sv="$t/proj/.agent/state/stale-t-restore.md"; mkdir -p "${sv%/*}"
 printf '# Restore\n\n## Carriers changed since checked\n\n- [ ] stale: PR o/r#3 laeuft noch — o/r#3 ist MERGED (Stand 2026-11-20T11:30:00Z)\n' > "$t/stale.in"
 restore_list "$t/stale.in" "$sv" o/r#1
@@ -74,7 +74,7 @@ out="$(TICKS_NOW=2026-11-20T13:00:00Z close K1 erledigt o/r#1 --list "$sv")"; rc
 expect "stand: once the carrier is fixed, the box closes there" "0 x" "$rc $(mark_of "$(cut_of "$sv")" K1)"
 # The box does not name the carrier its line stands at: a carrier without the line does not close it. A new list: a
 # rebuilt one keeps the closing above (ww3d/playbook#734).
-world_set '.issues["o/r#1"].body = "Traeger\n\n## Open points\n\n- [ ] PR o/r#3 laeuft noch" | .issues["o/r#2"].body = "Zweiter Traeger\n\n## Open points\n\n- [ ] nichts"'
+world_set '.issues["o/r#1"].body = "Traeger\n\n## Open points\n\n- [ ] Own PR: o/r#3 laeuft noch" | .issues["o/r#2"].body = "Zweiter Traeger\n\n## Open points\n\n- [ ] nichts"'
 sv="$t/proj/.agent/state/stale2-t-restore.md"
 restore_list "$t/stale.in" "$sv" o/r#1 o/r#2
 out="$(TICKS_NOW=2026-11-20T13:00:00Z close K1 erledigt o/r#2 --list "$sv")"; rc=$?
@@ -91,13 +91,16 @@ bash -c '. "$1/lib/state.sh" && state_restore_saved "$2" 2099-01-01T00:00:00Z' _
 expect "instruction: the save closes that box and no other" "x ' '" "$(mark_of "$(cut_of "$iv")" K1) '$(mark_of "$(cut_of "$iv")" K2)'"
 echo "== a box line quoted in the restore file is no box =="
 # A message or a helper result quoted whole may hold lines of another list: the guard reads only the file's own boxes.
+# The own box is a sentence of the maintainer: an own sentence (promise) carries no duty and is no guard line at all.
 qv="$t/proj/.agent/state/quoted-t-restore.md"
-printf '# Restore\n\n## History without a carrier\n\n- [ ] L1 2026-11-20T1000Z promise: Ich baue den Zaehler neu.\n\n## Messages of other sessions since the cursor\n\nEin Helfer schrieb:\n- [x] K1 L1 2026-11-20T1000Z promise: Ich baue den Zaehler neu.\n- [ ] K7 L9 2026-11-20T1000Z promise: anderes\n' > "$t/quoted.in"
+printf '# Restore\n\n## History without a carrier\n\n- [ ] L1 2026-11-20T1000Z human: Baue den Zaehler neu.\n\n## Messages of other sessions since the cursor\n\nEin Helfer schrieb:\n- [x] K1 L1 2026-11-20T1000Z promise: Ich baue den Zaehler neu.\n- [ ] K7 L9 2026-11-20T1000Z promise: anderes\n' > "$t/quoted.in"
 restore_list "$t/quoted.in" "$qv"
 # shellcheck disable=SC2016 # the arguments expand in the inner shell
 lines="$(bash -c '. "$1/lib/ticks.sh" && ticks_guard_lines "$2"' _ "$hooks" "$(cut_of "$qv")")"
 expect "quoted: the file's own box counts as before, the quoted K7 is no box" "K1" "$(printf '%s\n' "$lines" | cut -d' ' -f1 | tr '\n' ' ' | sed 's/ $//')"
-if grep -q '^  - \[x\] K1 ' "$qv"; then ok "  the quoted line stands indented" "indented"; else bad "  the quoted line stands indented" "$(grep 'K1 ' "$qv")" "indented"; fi
+# The quote stands in the whole stand beside the read file (restore-all.md); the read file holds no quoted section.
+qa="${qv%.md}-all.md"
+if grep -q '^  - \[x\] K1 ' "$qa"; then ok "  the quoted line stands indented in the whole stand" "indented"; else bad "  the quoted line stands indented in the whole stand" "$(grep 'K1 ' "$qa")" "indented"; fi
 
 
 finish

@@ -29,7 +29,7 @@ else bad 'recall: at least 90 percent of the marked lines are boxes' "$found/$ma
 
 echo "== session-state.sh save: ten points only in the chat, the pair file (ww3d/playbook#487) =="
 # Ten points that stand only in the chat - a finding, an own promise and a reproach among them: each is a box,
-# and save ends with 0 only once each stands at the carrier or is ticked with a proof.
+# and save ends with 0 while its balance holds, open boxes or not; its output counts the open ones (ww3d/playbook#750).
 tx20="$fix/ss20.jsonl"; fresh
 {
   human 'Das ist schon wieder falsch, du liest die Traeger nicht.'
@@ -45,7 +45,8 @@ tx20="$fix/ss20.jsonl"; fresh
 } > "$tx20"
 body ww3d_playbook_20 '## Open points'
 SS_SESSION=ss20 save --carrier ww3d/playbook#20 --transcript "$tx20"
-expect 'ten chat points: save ends with 3' 3 "$rc"
+expect 'ten chat points: open boxes in a balanced list, save ends with 0' 0 "$rc"
+check_contains 'ten chat points: the output names the open boxes and the tool' ' open in ' "$out"
 expect 'ten chat points: each is a box' 10 "$(SS_SESSION=ss20 list | grep -c '^- \[ \]')"
 l="$(SS_SESSION=ss20 list)"
 check_contains 'ten chat points: the reproach of the maintainer is a box' 'human: Das ist schon wieder falsch' "$l"
@@ -60,17 +61,19 @@ body ww3d_playbook_20 '## Open points
 - [ ] ctrl-z: Bitte den Lauf vor dem Merge wiederholen.
 - [ ] Halt, bitte nicht mergen bevor der Lauf gruen ist.'
 SS_SESSION=ss20 save --carrier ww3d/playbook#20 --transcript "$tx20"
-expect 'ten chat points: five carried, five still open, exit 3' 3 "$rc"
+expect 'ten chat points: five carried, five still open, exit 0' 0 "$rc"
 expect 'ten chat points: five boxes left' 5 "$(SS_SESSION=ss20 list | grep -c '^- \[ \]')"
 ss_close ss20 'steht nur im Chat, kein Traeger noetig'
 SS_SESSION=ss20 save --carrier ww3d/playbook#20 --transcript "$tx20"
 expect 'ten chat points: every point carried or closed with the tool, exit 0' 0 "$rc"
+expect 'ten chat points: every point carried or closed with the tool, no box open' 0 "$(SS_SESSION=ss20 list | grep -c '^- \[ \]')"
+check_not_contains 'ten chat points: nothing open, no line of open boxes' ' open in ' "$out"
 # The pair file: a line per carried candidate, with the carrier line that holds it.
 pairs="$(cat "$proj/.agent/state/ss20-pairs.md" 2>/dev/null)"
-expect 'pairs: one line per carried candidate' 5 "$(grep -c ' => ww3d/playbook#20: ' <<< "$pairs")"
+expect 'pairs: one line per carried candidate' 5 "$(grep -c ' => ww3d/playbook#20 (exact): ' <<< "$pairs")"
 check_line 'pairs: line, kind, candidate, carrier and the carrier line' \
-  'L5 promise: Ich baue den Zaehler morgen neu. => ww3d/playbook#20: - [ ] Ich baue den Zaehler morgen neu.' "$pairs"
-check_contains 'pairs: a message pairs with its sender' 'message: ctrl-z: Bitte den Lauf vor dem Merge wiederholen. => ww3d/playbook#20: ' "$pairs"
+  'L5 promise: Ich baue den Zaehler morgen neu. => ww3d/playbook#20 (exact): - [ ] Ich baue den Zaehler morgen neu.' "$pairs"
+check_contains 'pairs: a message pairs with its sender' 'message: ctrl-z: Bitte den Lauf vor dem Merge wiederholen. => ww3d/playbook#20 (exact): ' "$pairs"
 check_not_contains 'pairs: a closed box is no pair' 'Variante mit dem Cursor' "$pairs"
 # Rebuilt each run: a candidate the carrier no longer holds leaves the pair file; no older copy stays behind. The box
 # the carrier held ended there and does not come back (ww3d/playbook#727).
@@ -94,7 +97,7 @@ tx21="$fix/ss21.jsonl"; fresh; human "$long_s" > "$tx21"
 body ww3d_playbook_21 "$long_s"
 SS_SESSION=ss21 save --carrier ww3d/playbook#21 --transcript "$tx21"
 pl="$(head -n 1 "$proj/.agent/state/ss21-pairs.md" 2>/dev/null)"
-cand="${pl%% => *}"; cand="${cand#L1 human: }"; spot="${pl#* => ww3d/playbook#21: }"
+cand="${pl%% => *}"; cand="${cand#L1 human: }"; spot="${pl#* => ww3d/playbook#21 (exact): }"
 expect 'pairs: a long candidate is cut to 400 characters' 400 "${#cand}"
 expect 'pairs: a long carrier line is cut to 400 characters' 400 "${#spot}"
 
@@ -128,7 +131,7 @@ ${ss22[3]} ${ss22[4]}
 SS_SESSION=ss22 save --carrier ww3d/playbook#22 --transcript "$tx22"
 pairs="$(cat "$proj/.agent/state/ss22-pairs.md" 2>/dev/null)"; l="$(SS_SESSION=ss22 list)"
 for i in "${!ss22[@]}"; do
-  if [ "$i" -lt 8 ]; then check_contains "state gaps: case $((i + 1)) stands as a pair" "${ss22[$i]} => ww3d/playbook#22: " "$pairs"
+  if [ "$i" -lt 8 ]; then check_contains "state gaps: case $((i + 1)) stands as a pair" "${ss22[$i]} => ww3d/playbook#22 (exact): " "$pairs"
   else check_contains "state gaps: case $((i + 1)), a halt only in the chat, stands as a box" "- [ ] L$((i + 1)) " "$(grep -F "${ss22[$i]}" <<< "$l")"; fi
 done
 expect 'state gaps: eight pairs and two boxes, none drops out' '8 2' \

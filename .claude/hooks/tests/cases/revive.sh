@@ -119,6 +119,11 @@ check_contains "fork: an old run that wrote on gives a box with its lines" \
   "Lauf $fold hat nach dem Fork weitergeschrieben (alt L11-L12): bash .claude/hooks/session-state.sh save --transcript" \
   "$(jq -r .text <<< "$tail_box")"
 check_contains "  and the call names the old session" "--session $fold" "$(jq -r .text <<< "$tail_box")"
+# The uuid list that cannot be written is said, never a silent "no fork" (ww3d/playbook#764).
+rm -f "$r/w/fork-uuids.txt"; mkdir -p "$r/w/fork-uuids.txt"
+fork_err="$(state_fork_tail "$fst" "$fst/$fnew.json" "$r/$fnew.jsonl" "$r/w" 2>&1 >/dev/null)"
+rmdir "$r/w/fork-uuids.txt"
+check_contains "fork: a uuid list that cannot be written is said" "fork check: not run" "$fork_err"
 jq --arg u "$(u 8)" '.cursor.uuid = $u' "$fst/$fold.json" > "$r/x" && cp "$r/x" "$r/old-saved.json"
 cp "$fst/$fold.json" "$r/old-before.json"; cp "$r/old-saved.json" "$fst/$fold.json"
 expect "fork: an old run a save of its own read to its end gives none" "" \

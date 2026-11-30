@@ -91,7 +91,7 @@ PLAYBOOK_RESTORE_READ_SECS=0.001 PLAYBOOK_RESTORE_TAIL_BYTES=2500 cs_restore csl
 lf="$(cs_rfile csl)"
 check_contains 'large transcript: the last part is read (Fjordkreuzer)' 'Fjordkreuzer' "$(cat "$lf")"
 check_not_contains 'large transcript: the part before the window is not (Zeppelinbau)' 'Zeppelinbau' "$(cat "$lf")"
-check_contains 'large transcript: the cursor line says what was not read' 'is not read' "$(grep -m 1 '^Since the cursor: ' "$lf")"
+check_contains 'large transcript: the cursor line says what was not read' 'is not read' "$(grep -m 1 '^Since the cursor: ' "$(cs_afile csl)")"
 cs_restore csl2 "$tx" >/dev/null 2>&1
 check_contains 'large transcript, time enough: the whole history (Zeppelinbau)' 'Zeppelinbau' "$(cat "$(cs_rfile csl2)")"
 
@@ -107,8 +107,10 @@ check_line 'budget: the marker is pending before the transcript is read' 'restor
 # shellcheck disable=SC2016 # the box's own text, backquotes included
 check_contains 'budget used up: the file holds the box with the lines not reconciled' \
   'Restore unvollstaendig (Frist 1 s): L1-L201 nicht abgeglichen — jetzt `bash .claude/hooks/session-state.sh save`' "$(cat "$bf")"
-expect 'budget used up: the box is the first one' 'Restore unvollstaendig' \
-  "$(grep -m 1 '^- \[ \] ' "$bf" | grep -o 'Restore unvollstaendig')"
+expect 'budget used up: the box is the first open entry of the read file' 'Restore unvollstaendig' \
+  "$(grep -m 1 '^- K[0-9]* ' "$bf" | grep -o 'Restore unvollstaendig')"
+expect 'budget used up: the box is the first one of the whole stand' 'Restore unvollstaendig' \
+  "$(grep -m 1 '^- \[ \] ' "$(cs_afile csb)" | grep -o 'Restore unvollstaendig')"
 check_line 'budget used up: the marker says so' 'incomplete=1' "$(cat "$mk" 2>/dev/null)"
 present_file 'budget used up: the lock stands as ever' "$cs_gate/csb-compact-lock"
 budget_report() { # session -> the alarms of its report

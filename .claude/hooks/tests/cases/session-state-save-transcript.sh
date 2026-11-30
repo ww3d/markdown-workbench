@@ -110,12 +110,12 @@ mkdir -p "$fix/ss-crbin"; real_jq="$(command -v jq)"
 { printf '#!/usr/bin/env bash\nset -o pipefail\n"%s" "$@" | ' "$real_jq"; printf '%s\n' "awk '{ printf \"%s\\r\\n\", \$0 }'"; } > "$fix/ss-crbin/jq"
 chmod +x "$fix/ss-crbin/jq"
 expect 'crlf: the stand-in ends its lines with CR LF' 'a\r\n' "$(echo '"a"' | "$fix/ss-crbin/jq" -r . | od -An -c | tr -d ' \n')"
-tx19="$fix/ss19.jsonl"; fresh; { human 'Bitte ohne Sperre bauen.'; said 'Ich baue den Schalter morgen.'; } > "$tx19"
-body ww3d_playbook_19 'Bitte ohne Sperre bauen.'
+tx19="$fix/ss19.jsonl"; fresh; { human 'Bitte ohne Sperre und ohne Schalter bauen.'; said 'Ich baue den Schalter morgen.'; } > "$tx19"
+body ww3d_playbook_19 'Bitte ohne Sperre und ohne Schalter bauen.'
 cr_save() { out="$(cd "$proj" && PATH="$fix/ss-crbin:$forge_bin:$PATH" SS_FORGE="$forge" TMPDIR="$cs_tmp" CLAUDE_PROJECT_DIR="$proj" \
   CLAUDE_CODE_SESSION_ID=ss19 bash "$ss" save --carrier ww3d/playbook#19 --transcript "$tx19" 2>&1)"; rc=$?; }
 cr_save
-check_not_contains 'crlf: a short sentence the carrier holds is no box' 'Bitte ohne Sperre' "$(SS_SESSION=ss19 list)"
+check_not_contains 'crlf: a sentence the carrier holds whole is no box' 'Bitte ohne Sperre' "$(SS_SESSION=ss19 list)"
 ss_close ss19 'der Schalter kommt morgen'
 cr_save
 expect 'crlf: the closed box stays closed, exit 0' 0 "$rc"
@@ -127,7 +127,8 @@ expect 'mode: session-state.sh is executable in git' 100755 "$(git -C "$hooks" l
 # the cursor finds nothing.
 tx48="$fix/ss48.jsonl"; fresh; human 'Bitte die Marke fuer beide Ausloeser pruefen und dann weiter.' > "$tx48"
 SS_SESSION=ss48 save --transcript "$tx48"
-expect 'twice: the first save lists the sentence of the human, exit 3' 3 "$rc"
+expect 'twice: the first save lists the sentence of the human, exit 0' 0 "$rc"
+check_contains 'twice: the sentence of the human is an open box' '- [ ] L1 ' "$(SS_SESSION=ss48 list)"
 ss_close ss48 'die Marke prueft der naechste Schritt'
 SS_SESSION=ss48 save --transcript "$tx48"
 expect 'twice: with the box closed, exit 0' 0 "$rc"

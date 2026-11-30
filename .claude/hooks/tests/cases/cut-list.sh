@@ -115,14 +115,15 @@ expect "the balance holds: open before = done + released + forwarded" "4 = 0 + 1
   printf '{"art":"promise","u":"u3","l":3,"text":"c"}\n{"art":"open-question","l":4,"text":"frage x"}\n{"end":{}}\n'; } > "$c/cand.jsonl"
 vq="$(make_cut Q save "$(spec q Q:u1:0)")"
 state_cut_keys "$(side "$vq")" Q "$c/cand.jsonl"
-expect "keys: the box and the carried ones of those kinds, no promise" "Q:L4 open-question: frage x|Q:u1:0|Q:u2" \
+expect "keys: the carried ones of those kinds as <uuid>:<kind>:<n>, the one without uuid by its line, no promise" \
+  "Q:L4 open-question: frage x|u1:human:0|u2:message:0" \
   "$(cutlist_balance "$vq" | jq -r '.keys | join("|")' | tr -d '\r')"
 
 # --- a missing key is repaired ---
 printf '["U:zz"]' > "$c/must.json"
 
 jq -s '[.[0] | .boxes += [{id: "K9", key: "U:zz", title: "lost", rule: "core", core: "lost"}]]' "$(side "$v7")" > "$c/olds2.json"
-cutlist_repair "$(side "$v7")" "$c/must.json" "$c/olds2.json"
+cutlist_repair "$(side "$v7")" "$c/must.json" "$c/olds2.json" | ticks_write "$(side "$v7")"
 expect "a key that must stand is added and counted" "1 1" \
   "$(jq -r '"\([.boxes[] | select(.key == "U:zz")] | length) \(.repaired)"' "$(side "$v7")" | tr -d '\r')"
 
@@ -140,7 +141,9 @@ expect "the third hold sets every open box to [u] by the tool" "u 1" \
 check_contains "with the tool's reason" "weitergereicht vom Werkzeug nach 3 Halten" "$(cat "$v8")"
 
 # --- the guard warns only at the holder's list ---
-make_cut X save "$(spec nine X:a)" > /dev/null
+# A sentence of the maintainer: an own sentence (promise) warns nowhere, so it would show nothing here.
+xs="$(spec nine X:a)"; jq '.boxes[].kind = "human"' "$xs" > "$xs.human"
+make_cut X save "$xs.human" > /dev/null
 check_not_contains "another session's list of a cut warns nothing" "ticks/X/cut-" "$(TICKS_SESSION=Y ticks_guard)"
 # Only this list stays registered: the warning line ends at 200 characters, and the entries sort by a hash of the path.
 reg="$(ticks_registry)"; mkdir -p "$c/reg-aside"
@@ -156,10 +159,38 @@ say="$(printf '{"session_id":"Z","transcript_path":"%s","trigger":"auto"}' "$TIC
 check_contains "a human box stands in the instruction" "- Z:u1:0 der Mensch fragt" "$say"
 check_contains "a message box stands in the instruction" "- Z:u2 eine Nachricht" "$say"
 check_contains "a helper box stands in the instruction" "- Z:u3 ein Helfer" "$say"
-jq -n '{title: "s", gate: "warn", boxes: [range(0; 200) | {key: "Z:many-\(.)", title: "t", core: ("lang " * 30), kind: "promise"}]}' > "$c/z2.json"
+jq -n '{title: "s", gate: "warn", boxes: [range(0; 200) | {key: "Z:many-\(.)", title: "t", core: ("lang " * 30), kind: "helper"}]}' > "$c/z2.json"
 make_cut Z save "$c/z2.json" "$(side "$(cutlist_latest Z)")" > /dev/null
 say="$(printf '{"session_id":"Z","transcript_path":"%s","trigger":"auto"}' "$TICKS_TRANSCRIPT" | bash "$hooks/save-compact-state.sh" 2>/dev/null)"
-expect "over the limit, the last line counts the rest" "1" "$(tail -n 1 <<< "$say" | grep -c '^(weitere [0-9]* offene Kaesten in ')"
+expect "over the limit, the last line counts the rest" "1" "$(tail -n 1 <<< "$say" | grep -c '^(weitere [0-9]* offene Kaesten: ')"
 expect "the instruction stays under 10,000 characters" "1" "$([ "${#say}" -lt 10000 ] && echo 1 || echo 0)"
+
+# --- the lists of a session outgrow the Windows command line as paths, never as names ---
+# 200 lists in a folder of 215 characters: about 45,000 characters as paths, more than Windows takes (32,767), each path
+# still under the 260 a native jq opens (ww3d/playbook#764); the session name fills the folder to that length.
+xs() { printf "%$1s" "" | tr " " x; } # n -> n x
+b="$(cutlist_dir "")"; n=$((215 - ${#b})); [ "$n" -ge 1 ] || n=1
+L="$(xs "$n")"; d="$(cutlist_dir "$L")"
+make_cut "$L" save "$(spec long "$L:a" "$L:b")" > /dev/null
+j="$(< "$d/cut-1.json")"; for i in {2..200}; do printf '%s\n' "$j" > "$d/cut-$i.json"; done
+expect "the ledger over 200 lists holds each key once" "2" "$(ticks_ledger "$L" all 'length')"
+expect "each key names the newest list by its whole path" "true" \
+  "$(ticks_ledger "$L" all "[.[].list] | unique | length == 1 and (.[0] | endswith(\"/ticks/$L/cut-200.json\"))")"
+here="$PWD"; ticks_ledger_file "$c/led-many.json" "$L" all
+expect "the ledger file holds both keys, the folder is the one before" "2 $here" "$(jq length "$c/led-many.json" | tr -d '\r') $PWD"
+mkdir -p "$c/work-many"; cutlist_repair_all "$d/cut-200.json" "$L" "$c/work-many"; rc=$?
+expect "the repair reads the 199 lists before it" "0 2" "$rc $(jq length "$c/work-many/must-all.json" | tr -d '\r')"
+
+# --- over the path limit of a native jq the read fails loudly, naming the folder ---
+case "$(uname -s 2>/dev/null)" in
+  MINGW*|MSYS*|CYGWIN*)
+    n=$((252 - ${#b})); L2="$(xs "$n")"; d2="$(cutlist_dir "$L2")"; mkdir -p "$d2"
+    printf '%s\n' "$j" > "$d2/cut-1.json"; printf '%s\n' "$j" > "$d2/cut-2.json"
+    ticks_ledger_file "$c/led-long.json" "$L2" all 2> "$c/led-long.err"; rc=$?
+    expect "a list path of 263 characters: the read ends with an error" "1" "$([ "$rc" -ne 0 ] && echo 1 || echo 0)"
+    check_contains "the message names the folder of the lists" "ticks: jq could not read the lists in $d2 " "$(cat "$c/led-long.err")"
+    expect "the folder is the one before" "$here" "$PWD" ;;
+  *) printf '  skip %-52s %s\n' 'over the path limit of a native jq' 'not Windows: no limit of 260 characters' ;;
+esac
 
 finish

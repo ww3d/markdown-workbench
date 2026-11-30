@@ -30,7 +30,8 @@ tx="$fix/sc1.jsonl"; fresh
   said 'Ich habe ctrl-playbook-58 die 6 Nachbesserungen von ctrl-rc-control-94 geschickt.'
 } > "$tx"
 save sc1 "$tx"
-expect 'finding 18: the claim without delivery holds the save' 3 "$rc"
+expect 'finding 18: the claim without delivery is an open box, save ends with 0' 0 "$rc"
+check_contains 'finding 18: the output counts it open' ' open in ' "$out"
 check_contains 'finding 18: the box names the missing delivery' \
   'claim: Ich habe ctrl-playbook-58 die 6 Nachbesserungen von ctrl-rc-control-94 geschickt. (no proof: no delivery to ctrl-playbook-58 in this turn)' "$lst"
 check_not_contains 'finding 18: the earlier claim with its delivery is no box' 'claim: Plan an ctrl-playbook-58' "$lst"
@@ -43,6 +44,7 @@ while read -r id; do
 done < <(grep -oE '^- \[ \] K[0-9]+' "$proj/.agent/state/sc1-save.md" | grep -oE 'K[0-9]+')
 save sc1 "$tx"
 expect 'escape: the claim box closed with the tool lets the save end with 0' 0 "$rc"
+expect 'escape: closed with the tool, no box open' 0 "$(grep -c '^- \[ \]' <<< "$lst")"
 
 # The same claim with a delivery in its turn: no box, though the session asked the source before. A failed send is no
 # delivery.

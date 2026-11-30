@@ -248,6 +248,18 @@ printf 'cut=compact\nfrom=0\nstopHolds=0\n' > "$cs_gate/cut15-cut-pending"
 expect 'no jq: report ends with 0' 0 "$rc"
 expect 'no jq: one bare line, jq not checked' '1 ["jq"] true' "$(cutline cut15 | jq -s -r "$free_jq"'"\(length) \(.[0].notChecked | tostring) \((.[0] | free))"' | tr -d '\r')"
 absent_file 'no jq: the marker is dropped' "$cs_gate/cut15-cut-pending"
+# An undone cut keeps its marker for its caller; a line that cannot be written ends with 2 and keeps it
+# (ww3d/playbook#764).
+printf 'cut=compact\nfrom=0\nrestore=pending\nstopHolds=0\n' > "$cs_gate/cut15-cut-pending"
+(cd "$proj" && TMPDIR="$cs_tmp" CLAUDE_PROJECT_DIR="$proj" PATH="$csnojq" "$BASH" "$ss" report --undone --session cut15 > /dev/null 2>&1); rc=$?
+expect 'no jq, undone: report ends with 0' 0 "$rc"
+present_file '  and keeps the marker' "$cs_gate/cut15-cut-pending"
+mv "$proj/.agent/state/cuts.jsonl" "$proj/.agent/state/cuts.keep"; mkdir "$proj/.agent/state/cuts.jsonl"
+(cd "$proj" && TMPDIR="$cs_tmp" CLAUDE_PROJECT_DIR="$proj" PATH="$csnojq" "$BASH" "$ss" report --session cut15 > /dev/null 2>&1); rc=$?
+rmdir "$proj/.agent/state/cuts.jsonl"; mv "$proj/.agent/state/cuts.keep" "$proj/.agent/state/cuts.jsonl"
+expect 'no jq, cuts.jsonl not writable: report ends with 2' 2 "$rc"
+present_file '  and keeps the marker' "$cs_gate/cut15-cut-pending"
+rm -f "$cs_gate/cut15-cut-pending"
 
 # --- the channel: each send under 10 s, the first failure ends the sending ---
 tl="$fix/cut-timeout"; mkdir -p "$tl"
@@ -273,6 +285,39 @@ check_line 'warned hold: counted in the marker' 'stopHolds=1' "$(cat "$cs_gate/c
 read_all cut16; tick cut16; : > "$tl/log"
 stop cut16 "$tx" "$tl:$PATH" > /dev/null
 expect 'time limit: the report runs under 10 s at most' '10' "$(head -n 1 "$tl/log" 2>/dev/null)"
+
+# --- the Stop hook: a count of open entries that fails holds the marker, it never frees the cut (ww3d/playbook#764) ---
+# All boxes closed, then the list made unreadable: ticks.sh count ends with 2, which once read as "0 open".
+tx="$fix/cut20.jsonl"; fresh
+{ human 'los'; } > "$tx"
+restore cut20 "$tx"
+{ cut auto 5 5; ans k2 1 1 1 1; } >> "$tx"
+read_all cut20; tick cut20
+f="$(sed -n 's/^List of this cut: \(.*\) - close its boxes there.*/\1/p' "$proj/.agent/state/cut20-restore.md" | tr -d '\r')"
+printf '{' >> "${f%.md}.json"
+stop cut20 "$tx" > /dev/null
+present_file 'count fails: the marker stays' "$cs_gate/cut20-cut-pending"
+check_line 'count fails: the turn end holds it' 'stopHolds=1' "$(cat "$cs_gate/cut20-cut-pending" 2>/dev/null)"
+
+# --- a marker that cannot be read: the report ends with 2 and writes no line, the marker stays (ww3d/playbook#764) ---
+tx="$fix/cut21.jsonl"; fresh
+{ human 'los'; } > "$tx"
+restore cut21 "$tx"
+{ cut auto 5 5; ans k2 1 1 1 1; } >> "$tx"
+read_all cut21; tick cut21
+if lock_read "$cs_gate/cut21-cut-pending"; then
+  (cd "$proj" && TMPDIR="$cs_tmp" CLAUDE_PROJECT_DIR="$proj" bash "$ss" report --session cut21 --transcript "$tx" > /dev/null 2>&1); rc=$?
+  stop cut21 "$tx" > /dev/null
+  unlock_read "$cs_gate/cut21-cut-pending"
+  expect 'marker unreadable: report ends with 2' 2 "$rc"
+  expect '  its line stays undone' false "$(cutline cut21 | jq -s -r "$free_jq"'map(free) | any' | tr -d '\r')"
+  present_file '  the turn end keeps the marker' "$cs_gate/cut21-cut-pending"
+else ok 'marker unreadable: skipped, this user reads every file' -; fi
+# The balance of the cut's list that cannot be read fails the report too: never a line without its balance.
+TMPDIR="$cs_tmp" CLAUDE_PROJECT_DIR="$proj" bash -c '. "$1/lib/state.sh"; . "$1/lib/cut.sh"; cutlist_balance() { return 1; }
+  cut_report done "$2" cut21 "$3/.agent/state/cut21.json" "$3/.agent/state/cuts.jsonl"' _ "$hooks" "$tx" "$proj" > /dev/null 2>&1
+expect 'balance unreadable: report ends with 2' 2 "$?"
+expect '  its line stays undone' false "$(cutline cut21 | jq -s -r "$free_jq"'map(free) | any' | tr -d '\r')"
 
 # --- the boxes: the proof is what follows the last arrow ---
 bx="$fix/cut-boxes.md"

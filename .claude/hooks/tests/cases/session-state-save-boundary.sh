@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Hook suite section: session-state.sh save - the compaction boundary, the shingle match, an odd line and the time
+# Hook suite section: session-state.sh save - the compaction boundary, the whole-text match, an odd line and the time
 # limits of fetch and channel (ww3d/playbook#487).
 # Run alone: bash .claude/hooks/tests/cases/session-state-save-boundary.sh
 #   all sections: bash .claude/hooks/tests/run-tests.sh
@@ -30,35 +30,39 @@ check_contains "boundary: a helper's boundary does not count" 'no cursor: from l
 fresh; { human 'Bitte den letzten Stand behalten.'; boundary; said 'Die Verdichtung laeuft gerade.'; } > "$fix/ss17.jsonl"
 SS_SESSION=ss17 save --transcript "$fix/ss17.jsonl"
 check_contains 'boundary: one in the last 20 lines does not count' 'no cursor: from line 1' "$out"
-# The restore of that compaction still has an open box: a second compaction came before it was worked off.
+# The restore of that compaction still has an open box: a second compaction came before it was worked off. The open box
+# holds nothing back (ww3d/playbook#750): it stands with its key in a list, so the start is the cursor, after a
+# compaction the boundary behind it.
 ss_rf="$proj/.agent/state/ss15-restore.md"
 printf '# Restore\n\n## History without a carrier\n\nSince the cursor: no cursor: from line 1.\n\n- [ ] L1 human: x\n' > "$ss_rf"
 SS_SESSION=ss15 save --transcript "$tx15"
-check_contains 'boundary: an open box in the last restore keeps its start' 'no cursor: from line 1' "$out"
-check_contains 'boundary: what that restore held is listed again' 'vor der Verdichtung' "$(SS_SESSION=ss15 list)"
+check_contains 'boundary: an open box in the last restore keeps no start of its own, the boundary counts' 'no cursor: after the compaction boundary L2' "$out"
+check_not_contains 'boundary: what stands before the boundary is not listed again for that restore' 'vor der Verdichtung' "$(SS_SESSION=ss15 list)"
 printf '# Restore\n\n## History without a carrier\n\nSince the cursor: no cursor: after the compaction boundary L2.\n\n- [ ] L3 human: x\n' > "$ss_rf"
 jq -n --arg t "$tx15" '{cursor: {transcript: $t, line: 5, uuid: ""}}' > "$proj/.agent/state/ss15.json"
 SS_SESSION=ss15 save --transcript "$tx15"
-check_contains "boundary: a later cursor goes back to the line after that restore's boundary" 'cursor: from L3, where the last restore began (1 open boxes)' "$out"
-# A third compaction before that restore was worked off: the start it carried holds, not line 1.
+check_contains "boundary: a later cursor holds, an open box of that restore does not take it back" 'uuid not found, after L5 by line number' "$out"
+check_not_contains "boundary: no start from the last restore's boundary" 'where the last restore began' "$out"
+# A third compaction before that restore was worked off: the cursor of the last save holds, not the start it carried.
 printf '# Restore\n\n## History without a carrier\n\nSince the cursor: cursor: from L3, where the last restore began (1 open boxes).\n\n- [ ] L3 human: x\n' > "$ss_rf"
 SS_SESSION=ss15 save --transcript "$tx15"
-check_contains 'boundary: a third compaction keeps the start that restore carried' 'cursor: from L3, where the last restore began' "$out"
+check_contains 'boundary: a third compaction keeps the cursor of the last save' "cursor: after L$(($(wc -l < "$tx15"))) " "$out"
+check_not_contains 'boundary: a third compaction takes no start that restore carried' 'where the last restore began' "$out"
 rm -f "$proj/.agent/state/ss15.json"
 printf '# Restore\n\n## History without a carrier\n\nSince the cursor: no cursor: from line 1.\n\n- [x] L1 human: x -> #1\n' > "$ss_rf"
 SS_SESSION=ss15 save --transcript "$tx15"
 check_contains 'boundary: a restore worked off lets the boundary count' 'no cursor: after the compaction boundary L2' "$out"
 rm -f "$ss_rf"
 
-# A long candidate is held with at least half of its 6-word shingles: 12 words, 7 shingles, 4 suffice.
+# A long candidate is held only as a whole inside one carrier line, never by most of its words (ww3d/playbook#750).
 # A session of its own: the open boxes of ss15 above would walk into its list.
 tx15="$fix/ss15.jsonl"; fresh; human 'Eins zwei drei vier fuenf sechs sieben acht neun zehn elf zwoelf' > "$tx15"
-body ww3d_playbook_15 'Eins zwei drei vier fuenf sechs sieben acht neun'
+body ww3d_playbook_15 '- Eins zwei drei vier fuenf sechs sieben acht neun zehn elf zwoelf, sagt er.'
 SS_SESSION=ss15a save --carrier ww3d/playbook#15 --transcript "$tx15"
-expect 'match: four of seven shingles hold a 12-word sentence, exit 0' 0 "$rc"
-body ww3d_playbook_15 'Eins zwei drei vier fuenf sechs sieben acht'
+expect 'match: the whole 12-word sentence inside one line holds it' 0 "$(SS_SESSION=ss15a list | grep -c 'Eins zwei')"
+body ww3d_playbook_15 'Eins zwei drei vier fuenf sechs sieben acht neun'
 SS_SESSION=ss15b save --carrier ww3d/playbook#15 --transcript "$tx15"
-expect 'match: three of seven shingles do not, exit 3' 3 "$rc"
+expect 'match: nine of its twelve words do not' 1 "$(SS_SESSION=ss15b list | grep -c 'Eins zwei')"
 
 # A line of a shape no branch expects is skipped, the lines after it still count.
 tx16="$fix/ss16.jsonl"; fresh
@@ -67,7 +71,7 @@ tx16="$fix/ss16.jsonl"; fresh
   tx_n=1; human 'Nach der seltsamen Zeile: bitte weiter.'
 } > "$tx16"
 SS_SESSION=ss16 save --transcript "$tx16"
-expect 'odd line: save still lists, exit 3' 3 "$rc"
+expect 'odd line: save still lists, exit 0' 0 "$rc"
 check_contains 'odd line: the human line after it is a box' 'L2 2026-11-12T1002Z human: Nach der seltsamen Zeile' "$(SS_SESSION=ss16 list)"
 
 # A hanging fetch or channel ends at its time limit: a timeout stand-in that answers 124.

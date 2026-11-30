@@ -2,9 +2,9 @@
 name: chat-handoff
 description: 'Schneidet eine laufende Session sauber ab, damit ein Nachfolger in einem neuen Chat weitermacht — bei defekter Session, Neustart, Rotation oder erschoepftem Budget. Triggert bei "handoff", "chat wechseln", "session uebergeben", "neuer chat", "budget erschoepft", "weiter im neuen chat". Baut keinen Auftrags-Prompt.'
 metadata:
-  version: "7.1.0"
+  version: "7.2.0"
   source: ww3d/playbook
-  checksum: "sha256:26e881a124d56879f5d72d17aa21aded24edc441a86f602ec9769324155b34fe"
+  checksum: "sha256:7a7fb50a9c9caf02cb91cc290eafb7fb25c37b0b7b7348d7d8e06e77b890cfbe"
   # Written by ./scripts/check-skill-budget.ps1 -UpdateMeasurement, which needs an
   # ANTHROPIC_API_KEY; every later run recomputes the value and reports drift. Empty means no
   # real measurement has run yet - an invented number would be the false green this gate is against.

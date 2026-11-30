@@ -187,6 +187,12 @@ succ_counted() { # -> the line on stdout
 succ_from_file() { # folder
   local i id=""
   succ_cfile=""; succ_hs=""; succ_joined=""
+  # The newest cursor of the predecessor's state file comes first, the check line only without one
+  # (ww3d/playbook#750, decision 6).
+  succ_bookmark
+  if [ -n "$succ_mark" ]; then
+    succ_hs="${succ_fids[succ_from_i]}"; succ_cfile="$succ_mark"; succ_join "$succ_from_i" "$1"; return 0
+  fi
   if [ -n "$succ_cline" ] && [ -n "$succ_line" ]; then
     id="$(succ_id_of "$succ_tx")"
     for i in "${!succ_fids[@]}"; do [ "${succ_fids[i]}" != "$id" ] || break; done
@@ -210,7 +216,7 @@ succ_from_file() { # folder
 # state_dir, state_tx (the successor's own transcript, may be empty), succ_file (the succession file, '' none; read
 # by succ_file_read before).
 succ_restore() { # carrier of the hand-back ('' none), predecessor name ('' = from the check line), carriers...
-  local from="$1" pred="$2" work body="" line="" n open parts stamp chat="" lines=0 saved=false history=read cs=()
+  local from="$1" pred="$2" work body="" line="" n open stamp chat="" lines=0 saved=false history=read cs=()
   shift 2
   work="$(hook_mktemp -d restore-from)" || { echo "no temp folder" >&2; return 2; }
   # shellcheck disable=SC2064 # the path expands now
@@ -239,6 +245,9 @@ succ_restore() { # carrier of the hand-back ('' none), predecessor name ('' = fr
   elif [ -n "$succ_read" ]; then
     jq -n --argjson l "${succ_line:-0}" --arg u "$succ_uuid" '{cursor: {line: $l, uuid: $u}}' > "$work/cursor.json"
     succ_cfile="$work/cursor.json"; succ_hs="$(succ_id_of "$succ_tx")"
+    # The state file in the clone the transcript names holds the newest cursor; the check line stands without it.
+    local sf; sf="$(succ_pred_cwd)/.agent/state/$succ_hs.json"
+    ! jq -e '(.cursor.uuid // "") != "" or (.cursor.line // null) != null' "$sf" > /dev/null 2>&1 || succ_cfile="$sf"
   fi
   if [ -z "$pred" ]; then pred="$(succ_id_of "$succ_tx")" || pred=""; fi
   local start=1
@@ -253,19 +262,24 @@ succ_restore() { # carrier of the hand-back ('' none), predecessor name ('' = fr
   fi
   [ -n "$succ_read" ] || { rs_txnote="$succ_why"; history=unreadable; : > "$work/cand.jsonl"; }
   state_posts_of="$pred"
-  state_restore_gather "$work" "$succ_read" "$start" "$succ_checked" "$succ_checked_at" ${cs[@]+"${cs[@]}"}
-  [ -z "$succ_read" ] || rs_steps="$(timeout 20 jq -nRr "$state_step_jq" < "$succ_read" 2>/dev/null | tr -d '\r')" || rs_steps=""
+  # The predecessor's carrier text where its clone holds it, else the forge (a successor has no 20 s budget rule).
+  STATE_CARRIERS_FILE="${succ_fwd:+$succ_fwd/.agent/state/ticks/$succ_hs/carriers.txt}" STATE_CARRIERS_FETCH=1 \
+    state_restore_gather "$work" "$succ_read" "$start" "$succ_checked" "$succ_checked_at" ${cs[@]+"${cs[@]}"}
+  [ -z "$succ_read" ] || { { grep "${state_step_grep[@]}" -- "$succ_read" || [ $? -eq 1 ]; } > "$work/steps.jsonl" \
+    && rs_steps="$(timeout 20 jq -nRr "$state_step_jq" < "$work/steps.jsonl" 2>/dev/null | tr -d '\r')"; } || rs_steps=""
   stamp="$(date -u +%Y-%m-%dT%H%MZ)"
   rs_title="Restore after the switch - $stamp"
   if [ -n "${succ_file:-}" ]; then
-    rs_lead="Written by the start from $succ_file: the predecessor ${pred:-(not named)} from the cursor of its check line, else of its last save, else from the start of its transcripts to their end, every entry whole, and the carriers changed since its check line. $succ_cnote"
+    rs_lead="Written by the start from $succ_file: the predecessor ${pred:-(not named)} from the newest cursor of its last save, else of its check line, else from the start of its transcripts to their end, every entry whole, and the carriers changed since its check line. $succ_cnote"
     [ -n "$from" ] || rs_lead="$rs_lead No carrier: ${succ_nocarrier:-the task of the succession file \"${succ_ftask:-none}\" is no owner/repo#N}, so nothing was held against a carrier."
   else
     rs_lead="Written by session-state.sh restore --from $from: the predecessor ${pred:-(not named)} from the cursor of its last save to the end of its transcript, every entry whole, and the carriers changed since its check line${line:+ ($line)}."
   fi
   rs_lead="$rs_lead Carry each open box to a carrier or close it with the tool (bash .claude/hooks/ticks.sh close, the line below)."
   succ_pred_list
-  [ -z "$succ_pnote" ] || rs_lead="$rs_lead"$'\n\n'"$succ_pnote."
+  # Lists not read stand as the first open entry too, not only in the lead (ww3d/playbook#750, decision 6).
+  rs_pbox=""
+  [ -z "$succ_pnote" ] || { rs_lead="$rs_lead"$'\n\n'"$succ_pnote."; rs_pbox="${succ_pnote#*was not read: }"; }
   rs_note=""; rs_posts=1; rs_checked="$succ_checked"; rs_checked_at="$succ_checked_at"; rs_carriers=(${cs[@]+"${cs[@]}"})
   rs_rules="_none: a successor reads its start and its rule files as at any start_"
   local restore="$state_dir/$session-restore.md" hs="${succ_hs:-$session}"
@@ -280,9 +294,12 @@ succ_restore() { # carrier of the hand-back ('' none), predecessor name ('' = fr
     local mark; mark="$(state_unexamined_mark "$state_dir" "$session")"
     state_unexamined_new "$work/cand.jsonl" "${mark%/*}/restored.json" "$succ_read" > /dev/null
   fi
-  n="$(wc -l < "$restore" | tr -d ' ')"; open="$(state_restore_open "$restore")"; parts="$(state_read_parts "$restore")"
-  # The restore file stands: the lock of /controller-mode (require-rule-read.sh) is lifted.
+  n="$(restore_bytes "$restore")"; open="$(CLAUDE_PROJECT_DIR="$root" restore_open_count "$session" "$work" 2>/dev/null)"
+  [[ $open =~ ^[0-9]+$ ]] || open="$(state_restore_open "$restore")"
+  # The restore file stands: the lock of /controller-mode (require-rule-read.sh) is lifted, and stays so (-restored).
+  # The gate folder may not stand yet (a cleaned temp folder, the session's first step): -restored needs it.
   rm -f "$cut_gate/$session-restore-owed"
+  { mkdir -p "$cut_gate" && : > "$cut_gate/$session-restored"; } 2>/dev/null || echo "cannot write $cut_gate/$session-restored" >&2
 
   # The lock and the marker of a compaction, without its net: no boundary follows a switch, so the lock carries no
   # line count and holds until both files are read (or the valve of require-rule-read.sh).
@@ -292,9 +309,11 @@ succ_restore() { # carrier of the hand-back ('' none), predecessor name ('' = fr
     restore="$(cygpath -w "$restore" 2>/dev/null || printf '%s' "$restore")"
     [ -z "$chat" ] || chat="$(cygpath -w "$chat" 2>/dev/null || printf '%s' "$chat")"
   fi
-  # A marker an earlier cut left is reported first, with done false.
+  # A marker an earlier cut left is reported first, with done false; a failed report is said before the new marker
+  # below replaces it (ww3d/playbook#764).
   if [ -f "$cut_gate/$session-cut-pending" ]; then
-    cut_report undone "$state_tx" "$session" "$state_dir/$session.json" "$state_dir/cuts.jsonl" && rm -f "$cut_gate/$session-cut-pending"
+    if cut_report undone "$state_tx" "$session" "$state_dir/$session.json" "$state_dir/cuts.jsonl"; then rm -f "$cut_gate/$session-cut-pending"
+    else echo "report of the earlier cut: not written, its marker is replaced" >&2; fi
   fi
   [ -z "$state_tx" ] || lines="$(wc -l < "$state_tx" | tr -d ' ')"
   # cut=switch lets a lone restore --none through the lock (require-rule-read.sh); the transcript keys its valve
@@ -304,8 +323,7 @@ succ_restore() { # carrier of the hand-back ('' none), predecessor name ('' = fr
   printf 'cut=switch\npredecessor=%s\nat=%s\nfrom=%s\ntranscript=%s\nrestore=%s\nneed=compact.restore\n%ssaved=%s\nhistory=%s\nstopHolds=0\n' \
     "$pred" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$lines" "$state_tx" "$state_dir/$session-restore.md" "${chat:+need=chat$'\n'}" \
     "$saved" "$history" > "$cut_gate/$session-cut-pending" || { echo "cannot write the marker" >&2; return 2; }
-  echo "restore: $restore ($n lines, $open open boxes)${rs_txnote:+; not read: $rs_txnote}"
-  [ -z "$parts" ] || echo "It is above 25,000 tokens: read it in these parts, each with the Read tool's offset and limit - $parts."
+  echo "restore: $restore ($n bytes, at most 10,000; $open open entries)${rs_txnote:+; not read: $rs_txnote}; ${restore%.md}-all.md holds everything whole"
   echo "Read it${chat:+ and $chat} in full with the Read tool before the next step; until then require-rule-read.sh holds the tool calls, and pb-hook stop warns at the turn end while a box is open. Carry each box to a carrier or close it with bash .claude/hooks/ticks.sh close <id> erledigt <reference> | gelesen <change ids> <sentence why nothing is to do> | ungeprueft <reason> --list $restore; a tick written by hand counts as open."
 }
 

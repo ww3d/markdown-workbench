@@ -11,8 +11,14 @@
 #         bash ticks.sh close <id> ungeprueft <reason> [--list <list.md>]
 #         bash ticks.sh check [<list.md>]   (exit 3 when a source was not reachable)
 #         bash ticks.sh guard [--list <list.md>]
+#         bash ticks.sh count [--own] [--session <id>]
+#         bash ticks.sh pending [--own] [--limit <n>] [--offset <n>] [--session <id>]
 #         bash ticks.sh legacy-check <list.md> [--at <UTC>]
 #   open          a new list from a spec (lib/ticks.sh, ticks_open); registered for the guard while a box is open
+#   count         the one number "open" of a session: its open entries, each key once; own sentences (promise,
+#                 done, decision, revoke) carry no duty and count only with --own (ww3d/playbook#750)
+#   pending       the same entries, one line each, newest first: <id> <kind> <UTC> <text, at most 140 bytes>
+#   --session     default: CLAUDE_CODE_SESSION_ID
 #   close         the only way to close a box; at most three per tool call of the session or a helper; the ref is
 #                 owner/repo#N, its URL, a comment URL, owner/repo@sha or qNNN
 #   check         evidence edited or deleted after the tick, and comments of others the own account edited or
@@ -30,6 +36,7 @@
 #         TICKS_PLAIN (the guard prints its bare line instead of the JSON),
 #         PLAYBOOK_CARRIER_TEXT_CMD (the channel: status qNNN),
 #         TICKS_LOCK_WAIT (seconds to wait for a list another call holds, default 120),
+#         TICKS_REPLACE_RETRY (tries and pause in seconds when a reader holds the list under Windows, default 20:0.25),
 #         CLAUDE_PID (the agent host: the cap of close counts per process it started for the tool call),
 #         TICKS_TRANSCRIPT (the session transcript; the cap's fallback where that process cannot be told).
 set -uo pipefail
@@ -40,7 +47,7 @@ here="${BASH_SOURCE[0]%/*}"
 # shellcheck source=SCRIPTDIR/lib/ticks.sh
 . "$here/lib/ticks.sh"
 
-usage() { sed -n '8,34p' "$0" | sed 's/^# \{0,1\}//'; }
+usage() { sed -n '8,41p' "$0" | sed 's/^# \{0,1\}//'; }
 
 # The one registered list, when no --list names one; a list registered under two spellings of its path is one.
 pick_list() {
@@ -59,10 +66,17 @@ pick_list() {
 }
 
 cmd="${1:-}"; [ $# -gt 0 ] && shift
-list=""; args=(); at=()
+list=""; args=(); at=(); own=""; limit=""; offset=0; session="${CLAUDE_CODE_SESSION_ID:-}"
+counting=""; case "$cmd" in count|pending) counting=1 ;; esac
 while [ $# -gt 0 ]; do
   case "$1" in
     --list) list="${2:-}"; shift 2 || { usage >&2; exit 2; } ;;
+    # Only count and pending know these: elsewhere they stay words, of a reason for one.
+    --own) if [ -n "$counting" ]; then own=1; else args+=("$1"); fi; shift ;;
+    --session|--limit|--offset)
+      if [ -z "$counting" ]; then args+=("$1"); shift; continue; fi
+      case "$1" in --session) session="${2:-}" ;; --limit) limit="${2:-}" ;; --offset) offset="${2:-}" ;; esac
+      shift 2 || { usage >&2; exit 2; } ;;
     # Only legacy-check knows --at: elsewhere it stays a word, of a reason for one.
     --at) if [ "$cmd" != legacy-check ]; then args+=("$1"); shift; else at=("${2:-}"); shift 2 || { usage >&2; exit 2; }; fi ;;
     *) args+=("$1"); shift ;;
@@ -109,6 +123,11 @@ case "$cmd" in
       [[ ! $payload =~ \"stop_hook_active\"[[:space:]]*:[[:space:]]*true ]] || export TICKS_STOP_ACTIVE=true
     fi
     ticks_guard ;;
+  count|pending)
+    if [ ${#args[@]} -ne 0 ] || ! [[ $session =~ ^[A-Za-z0-9_.-]+$ ]] || ! [[ $offset =~ ^[0-9]+$ ]] \
+      || ! [[ $limit =~ ^[0-9]*$ ]]; then usage >&2; exit 2; fi
+    if [ "$cmd" = count ]; then n="$(ticks_count "$session" "$own")"; [[ $n =~ ^[0-9]+$ ]] || exit 2; echo "$n"
+    else ticks_pending "$session" "$own" "$limit" "$offset"; fi ;;
   legacy-check)
     if [ ${#args[@]} -ne 1 ] || [ ! -r "${args[0]}" ]; then usage >&2; exit 2; fi
     ticks_legacy_check "${args[0]}" ${at[@]+"${at[@]}"} ;;

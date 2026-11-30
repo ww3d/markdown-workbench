@@ -13,8 +13,8 @@
 rm -f "$pw/.agent/state/su-run-1.json"
 su_file 'label-without-carrier' "$pt"
 su_start n6 > /dev/null
-check_contains 'no carrier: the head says the task is no carrier' "No carrier: the task of the succession file \"label-without-carrier\" is no owner/repo#N" "$(cat "$(rf n6)")"
-check_contains 'no carrier: no check line counts' 'No check line counts: no carrier to read it from.' "$(cat "$(rf n6)")"
+check_contains 'no carrier: the head says the task is no carrier' "No carrier: the task of the succession file \"label-without-carrier\" is no owner/repo#N" "$(cat "$(rfa n6)")"
+check_contains 'no carrier: no check line counts' 'No check line counts: no carrier to read it from.' "$(cat "$(rfa n6)")"
 check_contains 'no bookmark: from line 1, the line says so' 'no bookmark of the predecessor' "$(hist_of n6)"
 check_contains 'no bookmark: a sentence of line 1 is a box' 'Seidenreiher' "$(hist_of n6)"
 su_start n6b '' '' '' PLAYBOOK_RESTORE_READ_SECS=0.001 PLAYBOOK_RESTORE_TAIL_BYTES=400 > /dev/null
@@ -78,14 +78,14 @@ absent_file 'clear: the note is used once' "$cs_gate/clear-from"
 expect 'clear: held before the read' LOCK "$(lk_verdict c-new Bash)"
 expect 'clear, valve: after three denials in a turn the next turn locks again' 'PASS LOCK' "$(valve_turns c-new)"
 out="$(su_start c-lone clear SessionStart '' PLAYBOOK_CLEAR_WAIT_SECS=0)"
-check_contains 'clear without a note: the restore says the session before it is not known' 'the session before /clear is not known' "$(cat "$(rf c-lone)")"
+check_contains 'clear without a note: the restore says the session before it is not known' 'the session before /clear is not known' "$(cat "$(rfa c-lone)")"
 present_file 'clear without a note: the lock stands all the same' "$cs_gate/c-lone-compact-lock"
 
 # --- /clear, the start before the end: the start waits for the note; a note of another project is left lying ---
 other_note() { printf 'session=x-other\ntranscript=/elsewhere/x-other.jsonl\nat=%s\n' "$(date +%s)" > "$cs_gate/clear-from"; }
 other_note
 su_start e-new clear SessionStart '' PLAYBOOK_CLEAR_WAIT_SECS=0 > /dev/null
-check_contains 'clear: a note of another project is not taken' 'the session before /clear is not known' "$(cat "$(rf e-new)")"
+check_contains 'clear: a note of another project is not taken' 'the session before /clear is not known' "$(cat "$(rfa e-new)")"
 check_line 'clear: the note of another project stays' 'session=x-other' "$(cat "$cs_gate/clear-from" 2>/dev/null)"
 dt="$fix/su-own-d-old.jsonl"; fresh
 { human 'Bitte die Liste Zwergtaucher abgleichen.'; said 'Gesichert.'; human 'Dann den Brachvogel melden.'; } > "$dt"

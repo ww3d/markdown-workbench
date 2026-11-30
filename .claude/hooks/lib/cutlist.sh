@@ -1,5 +1,5 @@
 # shellcheck shell=bash
-# shellcheck disable=SC2154 # ticks_state_jq comes from lib/ticks.sh, which sources this file
+# shellcheck disable=SC2154 # ticks_state_jq and ticks_ledger_def come from lib/ticks.sh, which sources this file
 # Sourced by lib/ticks.sh, never run: the list of each cut (ww3d/playbook#727).
 # Every cut - a save, the restore after a compaction, restore --from - writes its own list
 # <project>/.agent/state/ticks/<session>/cut-<n>.md with its side list; no run overwrites or deletes an earlier one.
@@ -9,50 +9,63 @@
 # switch), closedKeys, openBefore, repaired, ownUnexamined, holds, holdSeq, byTool; a box adds hops.
 
 cutlist_dir() { printf '%s/.agent/state/ticks/%s' "$(ticks_project)" "$1"; } # session -> its folder
-cutlist_n() { local b="${1##*/cut-}"; b="${b%.*}"; [[ $b =~ ^[0-9]+$ ]] && printf '%s' "$b"; } # view -> n
+# The number of a list into the global cutlist_num, exit 1 for a name without one: the loops over a folder of a few
+# hundred lists take it without a subshell, which costs about 10 ms each under Windows (ww3d/playbook#750).
+cutlist_num() { cutlist_num="${1##*/cut-}"; cutlist_num="${cutlist_num%.*}"; [[ $cutlist_num =~ ^[0-9]+$ ]]; } # view
+cutlist_n() { cutlist_num "$1" && printf '%s' "$cutlist_num"; } # view -> n
 # The view of the newest list in a folder of cut lists, or of a session, nothing without one.
 cutlist_latest() { cutlist_latest_in "$(cutlist_dir "$1")"; } # session
-cutlist_latest_in() { # folder
-  local f n best=0 out=""
-  for f in "$1"/cut-*.json; do
-    [ -s "$f" ] || continue
-    n="$(cutlist_n "$f")" || continue
-    [ "$n" -le "$best" ] || { best=$n; out="${f%.json}.md"; }
+cutlist_latest_in() { cutlist_latest_set "$1"; printf '%s' "$cutlist_latest_out"; } # folder
+cutlist_latest_set() { # folder -> global cutlist_latest_out, without a subshell
+  # The numbers are cut from the names as one array and only the highest one's size is read: a test of each of a few
+  # hundred files takes 50 ms under Windows (ww3d/playbook#750). An empty side list is skipped for the next highest.
+  local n best skip=" " a; cutlist_latest_out=""
+  a=("$1"/cut-*.json); a=("${a[@]##*/cut-}"); a=("${a[@]%.json}")
+  while :; do
+    best=0
+    for n in "${a[@]}"; do [[ $n =~ ^[0-9]+$ ]] && [ "$n" -gt "$best" ] && [[ $skip != *" $n "* ]] && best=$n; done
+    [ "$best" != 0 ] || return 0
+    [ -s "$1/cut-$best.json" ] && { cutlist_latest_out="$1/cut-$best.md"; return 0; }
+    skip="$skip$best "
   done
-  printf '%s' "$out"
 }
 # A new number: its side list is made empty at once (noclobber), so no other run takes it. The view on stdout.
 cutlist_reserve() { # session
   local d; d="$(cutlist_dir "$1")"; mkdir -p "$d" || return 2
-  local f m n=1
-  for f in "$d"/cut-*.json; do m="$(cutlist_n "$f")" && [ "$m" -ge "$n" ] && n=$((m + 1)); done
+  local f n=1
+  for f in "$d"/cut-*.json; do cutlist_num "$f" && [ "$cutlist_num" -ge "$n" ] && n=$((10#$cutlist_num + 1)); done
   until (set -C; : > "$d/cut-$n.json") 2>/dev/null; do n=$((n + 1)); [ "$n" -lt 1000000 ] || return 2; done
   printf '%s/cut-%s.md' "$d" "$n"
 }
 
 # The spec of a cut from the builder's spec and the lists before it ($olds, each with its state): boxes whose key
 # ended there are left out, boxes that did not end come along (hops + 1), a box the carriers of this cut hold
-# ($held: key -> carrier) is closed by the tool. The second output is the old side list ticks_open keeps journals from.
+# ($held: key -> carrier) is closed by the tool. Three outputs: the spec, the old side list ticks_open keeps journals
+# from, the keys cutlist_repair needs.
 # shellcheck disable=SC2016 # jq text, not shell
 cutlist_carry_jq='
   ($olds | map(with_state)) as $os
-  | [$os | to_entries[] | .key as $i | .value as $l | $l.boxes[] | . + {oid: "o\($i)-\(.id)", lcreated: $l.created}] as $ob
-  | (([$os[] | .closedKeys // []] | add // []) + [$ob[] | select(.state == "x") | .key] | unique) as $closed
-  | (reduce ($ob[] | select(.state != "x")) as $b ({}; if .[$b.key] == null then .[$b.key] = $b else . end)) as $carry
+  | [$os | to_entries[] | .key as $i | .value as $l | $l.boxes[]
+      | . + {oid: "o\($i)-\(.id)", lcreated: $l.created, ck: (.key | ckey)}] as $ob
+  | ((([$os[] | .closedKeys // []] | add // []) | map(ckey)) + [$ob[] | select(.state == "x") | .ck] | unique) as $closed
+  | (reduce $closed[] as $k ({}; .[$k] = true)) as $isclosed
+  | (reduce ($ob[] | select(.state != "x")) as $b ({}; if .[$b.ck] == null then .[$b.ck] = $b else . end)) as $carry
   | ([.sections[]?.title]) as $secs
   # A changed carrier, a missing instruction and an incomplete restore keep one key per session (question 1917 a):
-  # their fresh box is a new event, never one closed before.
-  | .boxes = [.boxes[] | select(.kind == "changed" or .kind == "instruction" or .kind == "restore-incomplete"
-        or (.key as $k | $closed | index($k) | not))
-      | if $carry[.key] != null then .hops = (($carry[.key].hops // 0) + 1) else . end]
+  # their fresh box is a new event, never one closed before. One box per key (decision 6): a piece read twice adds none.
+  | .boxes = [.boxes[] | (.key | ckey) as $k | select(.kind == "changed" or .kind == "instruction" or .kind == "restore-incomplete"
+        or ($isclosed[$k] | not))
+      | if $carry[$k] != null then .hops = (($carry[$k].hops // 0) + 1) else . end]
+  | .boxes |= (reduce .[] as $b ({seen: {}, out: []}; ($b.key | ckey) as $k
+      | if .seen[$k] then . else .seen[$k] = true | .out += [$b] end) | .out)
   # An earlier closing of that key reaches it only for the same event (the times of the changes, the cut of the
   # missing instruction): a new event starts without the journal of the lists before it.
   | def ev: if .kind == "changed" then [.changes[]?.at] | sort else .event // null end;
     ([.boxes[] | select(.kind == "changed" or .kind == "instruction" or .kind == "restore-incomplete") | . as $b | ($b | ev) as $v
       | select(any($ob[] | select(.key == $b.key) | ev; . == $v) | not) | .key]) as $fresh
-  | ([.boxes[].key]) as $have
-  | .boxes += [$carry[] | select(.key as $k | $have | index($k) | not)
-      | {key, title, carriers, lines, closeWith, rule, core, kind, event, judged, answer, at: (.at // .lcreated),
+  | (reduce .boxes[] as $b ({}; .[$b.key | ckey] = true)) as $have
+  | .boxes += [$carry[] | select($have[.ck] | not)
+      | {key, title, carriers, lines, closeWith, rule, core, kind, event, judged, answer, seat, dlv, at: (.at // .lcreated),
          hops: ((.hops // 0) + 1), changes: [.changes[]? | del(.id)],
          section: (.section as $sc | if ($sc != null and ($secs | index($sc))) then $sc
            elif ($secs | index("History without a carrier")) and .kind != "changed" then "History without a carrier"
@@ -60,9 +73,9 @@ cutlist_carry_jq='
            else null end)}
       | with_entries(select(.value != null))]
   | .closedKeys = $closed | .cut = $n | .holder = $s | .source = $src
-  | {spec: ., old: {boxes: [$ob[] | select(.key as $k | $fresh | index($k) | not) | {id: .oid, key}],
+  | ., {boxes: [$ob[] | select(.key as $k | $fresh | index($k) | not) | {id: .oid, key}],
       journal: [$os | to_entries[] | .key as $i | .value.journal[] | .box = "o\($i)-\(.box)"]},
-     must: [$carry | keys[]]}'
+    [$carry | keys[]]'
 
 # Write the list of a cut. olds: the side lists before it (the session's last one, the predecessor's), held: a JSON
 # file {key: carrier} of carried boxes a carrier of this cut holds (may be missing), unexamined: own sentences the
@@ -70,49 +83,131 @@ cutlist_carry_jq='
 cutlist_build() { # view, builder spec file, session, source, held file, unexamined, olds...
   local view="$1" spec="$2" s="$3" src="$4" held="$5" un="$6" side d; shift 6
   side="$(ticks_side "$view")"; d="$(hook_mktemp -d cutlist)" || return 2
-  local olds=() o; for o in "$@"; do [ -n "$o" ] && [ -s "$o" ] && jq -e .boxes "$o" >/dev/null 2>&1 && olds+=("$o"); done
+  local olds=() o; for o in "$@"; do [ -n "$o" ] && [ -s "$o" ] && ticks_holds .boxes "$o" && olds+=("$o"); done
   { if [ ${#olds[@]} -gt 0 ]; then jq -s . "${olds[@]}"; else echo '[]'; fi; } > "$d/olds.json" || { rm -rf "$d"; return 2; }
-  jq --slurpfile olds "$d/olds.json" --argjson n "$(cutlist_n "$view")" --arg s "$s" --arg src "$src" \
-    "$ticks_state_jq"' $olds[0] as $olds | '"$cutlist_carry_jq" "$spec" > "$d/carry.json" || { rm -rf "$d"; return 2; }
-  if ! { jq .spec "$d/carry.json" > "$d/spec.json" && jq .old "$d/carry.json" > "$d/old.json" && jq .must "$d/carry.json" > "$d/must.json"; }; then
+  # One jq gives the three parts, each on a line; a jq per part read the whole carry once more.
+  jq -c --slurpfile olds "$d/olds.json" --argjson n "$(cutlist_n "$view")" --arg s "$s" --arg src "$src" \
+    "$ticks_state_jq"' $olds[0] as $olds | '"$cutlist_carry_jq" "$spec" > "$d/carry.jsonl" || { rm -rf "$d"; return 2; }
+  if ! { sed -n 1p "$d/carry.jsonl" > "$d/spec.json" && sed -n 2p "$d/carry.jsonl" > "$d/old.json" \
+    && sed -n 3p "$d/carry.jsonl" > "$d/must.json"; }; then
     rm -rf "$d"; return 2
   fi
   ticks_open "$view" "$d/spec.json" "$d/old.json" || { rm -rf "$d"; return 2; }
   [ -s "${held:-}" ] || held="$d/none.json"; [ -s "$held" ] || echo '{}' > "$held"
-  cutlist_repair "$side" "$d/must.json" "$d/olds.json" || { rm -rf "$d"; return 2; }
-  cutlist_close_held "$side" "$held" || { rm -rf "$d"; return 2; }
-  jq --argjson u "${un:-0}" '. + {openBefore: (.boxes | length), ownUnexamined: $u, holds: 0,
-      holdSeq: (.journal | map(.seq) | max // 0), byTool: 0}' "$side" | ticks_write "$side" || { rm -rf "$d"; return 2; }
+  # The steps run in one jq and the list is written once at their end: each jq reads a list of megabytes anew, each
+  # write renders its view anew (ww3d/playbook#750). The second repair runs only where the session has older lists.
+  local rc all=false
+  cutlist_repair_all "$side" "$s" "$d" "${cutlist_keep:-}"; rc=$?
+  [ "$rc" -le 1 ] || { rm -rf "$d"; return 2; }
+  if [ "$rc" -eq 0 ]; then all=true; else echo '[]' > "$d/must-all.json"; echo '[]' > "$d/olds-all.json"; fi
+  # A save expires own sentences between the steps and the opening count, through a file of its own.
+  # cutlist_keys, a file of the report's keys (state_cut_keys), sets them at the end.
+  local fin=true keys="${cutlist_keys:-}" withkeys=true; [ "$src" != save ] || fin=false
+  [ -n "$keys" ] || { keys="$d/no-keys.json"; withkeys=false; echo '[]' > "$keys"; }
+  jq --slurpfile must "$d/must.json" --slurpfile olds "$d/olds.json" --slurpfile mall "$d/must-all.json" \
+    --slurpfile oall "$d/olds-all.json" --argjson all "$all" --slurpfile h "$held" --arg now "$(ticks_now)" \
+    --argjson fin "$fin" --argjson u "${un:-0}" --slurpfile k "$keys" --argjson wk "$withkeys" "$cutlist_steps_jq"'
+      repair($must[0]; $olds[0]) | if $all then repair($mall[0]; $oall[0]) else . end | close_held($h[0]; $now)
+      | if $fin then opened($u) | if $wk then .keys = $k[0] else . end else . end' "$side" > "$d/w.json" || { rm -rf "$d"; return 2; }
+  if [ "$fin" = false ]; then
+    { cutlist_expire "$d/w.json" "$d/expired.add" "$d" > "$d/w4.json" \
+      && jq --argjson u "${un:-0}" --slurpfile k "$keys" --argjson wk "$withkeys" "$cutlist_steps_jq"' opened($u)
+        | if $wk then .keys = $k[0] else . end' "$d/w4.json" > "$d/w.json"; } || { rm -rf "$d"; return 2; }
+  fi
+  ticks_write "$side" < "$d/w.json" || { rm -rf "$d"; return 2; }
+  # The expired sentences reach expired.md only with the list that closes them: a failed write appends nothing.
+  # One that cannot be appended is said and fails the save: the journal holds them as expired already
+  # (ww3d/playbook#764).
+  [ ! -s "$d/expired.add" ] || cat "$d/expired.add" >> "${side%/*}/expired.md" 2>/dev/null \
+    || { echo "cannot write ${side%/*}/expired.md" >&2; rm -rf "$d"; return 2; }
   rm -rf "$d"
-  ticks_register "$view"
-  for o in ${olds[@]+"${olds[@]}"}; do [ "${o%/*}" != "${side%/*}" ] || ticks_register "${o%.json}.md"; done
+  ticks_register "$view" || return 2
+  # The earlier lists of this folder: its newest is read once for all of them.
+  local newest=""
+  for o in ${olds[@]+"${olds[@]}"}; do
+    [ "${o%/*}" = "${side%/*}" ] || continue
+    [ -n "$newest" ] || { cutlist_latest_set "${side%/*}"; newest="$cutlist_latest_out"; }
+    ticks_register "${o%.json}.md" "$newest" || return 2
+  done
 }
 
 # Every key that must stand in the list (the boxes of the lists before it that did not end) and does not: the box
 # comes from the list before, counted in repaired.
-cutlist_repair() { # side list, keys file (JSON array), olds file (JSON array of side lists)
-  jq --slurpfile must "$2" --slurpfile olds "$3" "$ticks_state_jq"'
-    ([.boxes[].key]) as $have | ([$must[0][] | select(. as $k | $have | index($k) | not)]) as $miss
-    | ([$olds[0][] | with_state | .boxes[]] | map({key: .key, value: .}) | from_entries) as $ob
+# The steps of cutlist_build after ticks_open as jq functions on the list, so one jq runs them all: repair as above,
+# close_held and opened as below.
+# shellcheck disable=SC2016 # jq text, not shell
+cutlist_steps_jq="$ticks_state_jq"'
+  def repair($must; $olds):
+    (reduce .boxes[] as $b ({}; .[$b.key | ckey] = true)) as $have | ([$must[] | select($have[.] | not)]) as $miss
+    | (reduce ($olds[] | with_state | .boxes[] | select(.state != "x")) as $b ({}; ($b.key | ckey) as $k
+        | if .[$k] == null then .[$k] = $b else . end)) as $ob
     | (.boxes | length) as $n0
     | .boxes += [$miss | to_entries[] | (.key + $n0 + 1) as $i | $ob[.value]
         | {id: "K\($i)", key, title, carriers: (.carriers // []), lines: (.lines // []), closeWith: (.closeWith // null),
            changes: [.changes[]? | del(.id)] | to_entries | map(.value + {id: "K\($i).\(.key + 1)"}),
            hops: ((.hops // 0) + 1), repaired: true}
-          + ({rule, core, at, kind, event, section, judged, answer} | with_entries(select(.value != null)))]
-    | .repaired = (($miss | length) + (.repaired // 0))' "$1" | ticks_write "$1"
-}
-
-# A carried box a carrier of this cut holds is closed by the tool, the carrier as its evidence.
-cutlist_close_held() { # side list, held file {key: carrier}
-  jq --slurpfile h "$2" --arg now "$(ticks_now)" '. as $l | $h[0] as $h
-    | .journal += [.boxes[] | select($h[.key] != null and (.hops // 0) > 0)
+          + ({rule, core, at, kind, event, section, judged, answer, seat, dlv} | with_entries(select(.value != null)))]
+    | .repaired = (($miss | length) + (.repaired // 0));
+  # A carried box a carrier of this cut holds is closed by the tool, the carrier as its evidence.
+  def close_held($h; $now):
+    .journal += [.boxes[] | select($h[.key] != null and (.hops // 0) > 0)
         | {box: .id, how: "done", ref: $h[.key], by: "tool", at: $now, text: "am Traeger \($h[.key]) gefunden",
            evidence: {ok: true, kind: "carrier", ref: $h[.key], at: $now}}]
-    | .journal |= (to_entries | map(.value + {seq: (.key + 1)}))' "$1" | ticks_write "$1"
+    | .journal |= (to_entries | map(.value + {seq: (.key + 1)}));
+  # What the list holds at its start, for the balance of the cut.
+  def opened($u): . + {openBefore: (.boxes | length), ownUnexamined: $u, holds: 0,
+      holdSeq: (.journal | map(.seq) | max // 0), byTool: 0};'
+cutlist_repair() { # side list, keys file (JSON array), olds file (JSON array of side lists) -> the list on stdout
+  jq --slurpfile must "$2" --slurpfile olds "$3" "$cutlist_steps_jq"' repair($must[0]; $olds[0])' "$1"
 }
 
-# The balance of a cut for its report: what its list held at its start, and how each box stands now.
+# Every key that did not end in the newest list it stands in, over all earlier lists of the session, stands in the new
+# one too (ww3d/playbook#750, decision 5): an entry an older cut dropped comes back here, so the newest list alone
+# holds every open key of the session. The lists, oldest first, are read once: the keys that did not end, in the order
+# of the ledger, then one list of the box of each key from the newest list where it did not end, all open, then the
+# ledger of these lists, which the self-check of the cut continues with its own list (state_self_check). In packets
+# (ticks_jq_fold) the state {led, ob} goes from one to the next; the final filter writes the three lines.
+# shellcheck disable=SC2016 # jq text, not shell
+cutlist_repair_all_jq="$ticks_ledger_def"'
+  reduce inputs as $l ({led: ($start.led // {}), ck: {}, ob: ($start.ob // {})}; ($dir + input_filename) as $f
+    | ($l | with_state) as $s | ledger_add($l; $s; $f) | .ck as $ck
+    | .ob += (reduce ($s.boxes[] | select(.state != "x")) as $b ({}; ({ck: $ck} | ck($b.key)) as $k
+        | if .[$k] == null then .[$k] = $b else . end)))
+  | {led: ledger_done, ob}'
+# shellcheck disable=SC2016 # jq text, not shell
+cutlist_repair_all_out='.led as $led
+  | [$led | to_entries[] | select(.value.state != "x") | .key], [{boxes: [.ob[]], journal: []}], (select($keep) | $led)'
+# The keys into <work folder>/must-all.json and the boxes into olds-all.json, for cutlist_repair; with a keep folder the
+# ledger into ledger-olds.json there, the side list it leaves out in ledger-olds.for. Exit 1 where the session has no
+# list but this one, 2 on a read error.
+cutlist_repair_all() { # side list, session, work folder [, keep folder]
+  local lists=() keep=false found
+  found="$(ticks_session_lists "$2" | grep -vxF -- "$1")" || true
+  [ -z "$found" ] || mapfile -t lists <<< "$found"
+  [ ${#lists[@]} -gt 0 ] || return 1
+  [ -z "${4:-}" ] || keep=true
+  ticks_jq_fold lists "$cutlist_repair_all_jq" "$cutlist_repair_all_out" -nc --argjson keep "$keep" > "$3/all.jsonl" \
+    && head -n 1 "$3/all.jsonl" > "$3/must-all.json" && sed -n 2p "$3/all.jsonl" > "$3/olds-all.json" || return 2
+  [ -z "${4:-}" ] || { tail -n +3 "$3/all.jsonl" > "$4/ledger-olds.json" && printf '%s' "$1" > "$4/ledger-olds.for"; } || return 2
+}
+
+
+# An own sentence open through three cuts (hops 3) leaves the duty at a save (ww3d/playbook#750, decision 9 (2c)):
+# the tool closes it as expired; key, UTC and its whole text go to the file of new lines, which cutlist_build appends
+# to expired.md beside the list once the list is written, the weekly sample's source. The list counts them in expired.
+cutlist_expire() { # side list, file of the new expired lines, work folder -> the list on stdout
+  local new="$3/expire.json"
+  # Through a file: a few thousand texts outgrow the Windows command line.
+  jq -c "$ticks_state_jq"' with_state | [.boxes[] | select(.state == "open" and own and (.hops // 0) >= 3)]' "$1" > "$new" \
+    && jq -r '.[] | "- \(.key) \(.at // "-") \(.kind): \((.core // .title) | gsub("[\r\n]+"; " "))"' "$new" | tr -d '\r' > "$2" \
+    && jq --slurpfile x "$new" --arg now "$(ticks_now)" '$x[0] as $x | (.journal | map(.seq) | max // 0) as $q
+      | .journal += [$x | to_entries[] | {seq: ($q + .key + 1), box: .value.id, how: "expired", by: "tool", at: $now,
+          reason: "drei Schnitte offen", text: "verfallen: drei Schnitte offen, in expired.md"}]
+      | .expired = ($x | length)' "$1"
+}
+
+# The balance of a cut for its report: what its list held at its start, how each box stands now, the own sentences that
+# expired at it (expired), and what its restore wrote into the list (check, restoreBytes, oldestOpenAt, ownOpen).
 cutlist_balance() { # view -> JSON on stdout
   local side; side="$(ticks_side "$1")"
   jq -c "$ticks_state_jq"' . as $l | with_state | . as $s
@@ -121,16 +216,18 @@ cutlist_balance() { # view -> JSON on stdout
     | ([.boxes[] | select(.state == "x" and how(.) == "released")]) as $rel
     | {openBefore: (.openBefore // (.boxes | length)), done: $done, released: ($rel | length),
        forwarded: ([.boxes[] | select(.state != "x")] | length), open: ([.boxes[] | select(.state == "open")] | length),
-       repaired: (.repaired // 0), ownUnexamined: (.ownUnexamined // 0), byTool: (.byTool // 0),
+       repaired: (.repaired // 0), ownUnexamined: (.ownUnexamined // 0), byTool: (.byTool // 0), expired: (.expired // 0),
        releasedHuman: [$rel[] | select(.kind == "human" or .kind == "open-question") | . as $b
          | ([$l.journal[] | select(.box == $b.id)] | last) as $e
          | {key, sentence: ((.core // .title) | .[0:400]), answer: ((.answer // "") | .[0:400]), reason: (($e.reason // "") | .[0:400])}]}
-    + (if $l | has("keys") then {keys: $l.keys} else {} end)' "$side"
+    + (if $l | has("keys") then {keys: $l.keys} else {} end)
+    # The self-check of a restore (lib/restore.sh) stands in its list; a save adds its own to the line.
+    + ($l | with_entries(select(.key == "check" or .key == "restoreBytes" or .key == "oldestOpenAt" or .key == "ownOpen")))' "$side"
 }
 
 # The guard at the turn end, for a list of the session that holds: a hold without a new journal entry since the
 # last one counts on; at the third the tool sets every open box to "[u]" and the turn ends (decision 8702).
-# Exit 0 released, 1 counted, 2 not counted (list locked or unreadable: the hold stands as it is).
+# Exit 0 released, 1 counted, 2 not counted (list locked, unreadable or not replaced: the hold stands as it is).
 cutlist_hold() { # view
   local side; side="$(ticks_side "$1")"
   TICKS_LOCK_WAIT=2 ticks_lock "$side" 2>/dev/null || return 2
@@ -143,8 +240,8 @@ cutlist_hold() { # view
         | .byTool = ((.byTool // 0) + ($ids | length)) | .holds = 0 | .holdSeq = (.journal | map(.seq) | max // 0) | .released = true
       else del(.released) end' "$side" > "$side.hold" 2>/dev/null || { rm -f "$side.hold"; ticks_unlock; return 2; }
   local r; r="$(jq -r '.released // false' "$side.hold" | tr -d '\r')"
-  jq 'del(.released)' "$side.hold" | ticks_write "$side"; rm -f "$side.hold"
-  ticks_unlock; ticks_register "$1"
+  if ! jq 'del(.released)' "$side.hold" | ticks_write "$side"; then rm -f "$side.hold"; ticks_unlock; return 2; fi
+  rm -f "$side.hold"; ticks_unlock; ticks_register "$1"
   [ "$r" = true ] && return 0 || return 1
 }
 

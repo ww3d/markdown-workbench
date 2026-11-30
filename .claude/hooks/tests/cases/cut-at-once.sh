@@ -19,6 +19,8 @@ restore cut17 "$tx"
 l="$(cutline cut17)"
 expect 'at once: a session ending before its first turn end leaves the line, not free' '1 compact ran false' \
   "$(grep -c . <<< "$l") $(field "$l" '"\(.cut) \(.hook) \(free)"')"
+expect 'at once: without its boundary the line carries the balance of the list' 'true true true' \
+  "$(field "$l" '"\(.check != null) \(.restoreBytes != null) \(.oldestOpenAt != null)"')"
 # What the receiver can match a line without a boundary by: session, cut id, the hook's time, the transcript.
 id="$(sed -n 's/^cutId=//p' "$cs_gate/cut17-cut-pending")"
 # The file name alone: Git Bash hands a native jq the path in its Windows form.
@@ -118,5 +120,33 @@ printf 'grep -q other %q || printf "%%s\\n" %q >> %q\necho receipt\n' "$sl/cuts.
 slow_send
 expect 'slow sends: a line appended meanwhile stays, the sent ones are marked' '1 2 3' \
   "$(grep -c '"session":"other"' "$sl/cuts.jsonl") $(grep -c '"sent":true' "$sl/cuts.jsonl") $(wc -l < "$sl/cuts.jsonl" | tr -d ' ')"
+
+# --- a line without its boundary over a long history: the balance does not ride on the command line ---
+# 900 sentences of the maintainer: their keys in the list's balance pass 40,000 characters, more than Windows takes
+# for a native jq (32,767, ww3d/playbook#764); the line still comes, with its balance.
+tx="$fix/cut19.jsonl"; fresh
+for i in {1..900}; do human "satz $i"; done > "$tx"
+restore cut19 "$tx"
+l="$(cutline cut19)"
+expect 'a long history: the line without its boundary comes, with its balance' '1 true true' \
+  "$(grep -c . <<< "$l") $(field "$l" '"\(.check != null) \(.restoreBytes != null)"')"
+
+# --- a line that cannot be written ends the report with 2, and the marker stays (ww3d/playbook#764) ---
+# The callers drop the marker only on success (session-state.sh, successor.sh: cut_report ... && rm -f the marker).
+# A temp file that cannot be made, or a jq ending without output, once let the line go missing with exit 0.
+mk="$cs_gate/cut19-cut-pending"; st="$proj/.agent/state/cut19.json"
+# override (bash code run after loading lib/cut.sh) -> exit of the report, then whether the marker stands
+fail_report() {
+  local rc; TMPDIR="$cs_tmp" bash -c '. "$1/lib/cut.sh"; eval "$2"; cut_report undone "$3" cut19 "$4" "$5" && rm -f "$6"' \
+    _ "$hooks" "$1" "$tx" "$st" "$cuts" "$mk" > /dev/null 2>&1; rc=$?
+  printf '%s %s' "$rc" "$([ -f "$mk" ] && echo kept || echo gone)"
+}
+present_file 'unwritable: the marker of the long history stands before' "$mk"
+expect 'unwritable: no temp file for the balance -> exit 2, the marker stays' '2 kept' \
+  "$(fail_report 'cut_jsonfile() { return 2; }')"
+expect 'unwritable: a line that comes out empty -> exit 2, the marker stays' '2 kept' \
+  "$(fail_report 'cut_unreadable() { :; }')"
+expect 'unwritable: the file of lines refuses the line -> exit 2, the marker stays' '2 kept' \
+  "$(fail_report 'cut_append() { return 1; }')"
 
 finish

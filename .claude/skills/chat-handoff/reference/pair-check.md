@@ -7,8 +7,9 @@ Helfer prueft, ob die Stelle am Traeger *noch stimmt*.
 ## Eingang
 
 - **Paar-Datei:** `.agent/state/<session>-pairs.md` im Projekt, eine Zeile je Paar:
-  `L<zeile> <art>: <kandidat> => <owner/repo#N>: <passende Stelle>`. Sie traegt nur Paare ohne Status-Aussage
-  (deren Stand prueft `save` selbst), mindestens 8.
+  `L<zeile> <art>: <kandidat> => <owner/repo#N> (id|exact): <passende Stelle>`; `id`: die Zustellnummer steht am
+  Traeger, `exact`: der ganze Satz steht in einer Traegerzeile. Sie traegt nur Paare ohne Status-Aussage (deren Stand
+  prueft `save` selbst), mindestens 8.
 - Nichts sonst: der Helfer liest den Verlauf nicht.
 
 ## Ablauf

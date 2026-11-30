@@ -239,20 +239,32 @@ if [ "$verdict" = "ALLOW" ] && [[ $session_id =~ ^[A-Za-z0-9_-]+$ ]]; then
           [ ! -e "${gate_dir}/${session_id}-read-main-${_cl_name}" ] || continue
           [ ! -f "$_cl_file" ] || compact_missing="${compact_missing:+${compact_missing}, }${_cl_file}" ;;
       esac
-    done < "$compact_lock_file" 2>/dev/null || true
+    # A lock that cannot be read holds as unread, never as free (ww3d/playbook#764).
+    done < "$compact_lock_file" 2>/dev/null || compact_missing="${compact_missing:+${compact_missing}, }${compact_lock_file}"
   fi
   compact_restore="${CLAUDE_PROJECT_DIR:-$PWD}/.agent/state/${session_id}-restore.md"
   # Without a registered list nothing is open: no process.
   compact_list=""; [ ! -f "$compact_restore" ] || compact_list="$(grep -m 1 "^List of this cut: " "$compact_restore" 2>/dev/null)" || compact_list=""
+  # A register folder that cannot be read is no empty one: count and guard run (ww3d/playbook#764). Only after a cut,
+  # so the turn end without one costs no process.
+  if [ -n "$compact_list" ] && [ -z "$ticks_any" ] && [ -d "$ticks_reg" ] && ! ls -A "$ticks_reg" > /dev/null 2>&1; then
+    ticks_any=1
+  fi
   if [ -n "$ticks_any" ] && [ -n "$compact_list" ]; then
-    compact_open="$(CLAUDE_PROJECT_DIR="${CLAUDE_PROJECT_DIR:-$PWD}" timeout 10 bash "${BASH_SOURCE[0]%/*}/ticks.sh" guard --list "$compact_restore" < /dev/null 2>/dev/null)" || compact_open=0
-    compact_open="${compact_open//[!0-9]/}"; compact_open="${compact_open:-0}"
+    # A count that fails is unknown, never "0 open": it holds the cut's marker (ww3d/playbook#764).
+    compact_open="$(CLAUDE_PROJECT_DIR="${CLAUDE_PROJECT_DIR:-$PWD}" timeout 10 bash "${BASH_SOURCE[0]%/*}/ticks.sh" count --session "$session_id" < /dev/null 2>/dev/null)" || compact_open=1
+    compact_open="${compact_open//[!0-9]/}"; compact_open="${compact_open:-1}"
+    # The list the restore names, gone: the count read an older list or none, never this cut's, so it is unknown
+    # (ww3d/playbook#764).
+    compact_named="${compact_list#List of this cut: }"; compact_named="${compact_named%% - close its boxes there*}"
+    [ "$compact_open" -gt 0 ] || [ -s "${compact_named%.md}.json" ] || compact_open=1
   elif [ -f "$compact_restore" ] && [ -z "$compact_list" ]; then
     # The plain file restore-compact-state.sh leaves when the list could not be built: its "- [ ]" count, only in
     # the two sections of boxes; a quoted line elsewhere is text.
     compact_open="$(awk '{ sub(/\r$/, "") } /^## / { s = ($0 == "## History without a carrier" || $0 == "## Carriers changed since checked"); next }
-      s && /^- \[ \]/ { n++ } END { print n + 0 }' "$compact_restore" 2>/dev/null)" || compact_open=0
-    [[ $compact_open =~ ^[0-9]+$ ]] || compact_open=0
+      s && /^- \[ \]/ { n++ } END { print n + 0 }' "$compact_restore" 2>/dev/null)" || compact_open=1
+    # A restore file that cannot be read counts one open, never none (ww3d/playbook#764).
+    [[ $compact_open =~ ^[0-9]+$ ]] || compact_open=1
     [ "$compact_open" -eq 0 ] || verdict="COMPACT"
   fi
   if [ -n "$compact_missing" ]; then verdict="COMPACT"; fi

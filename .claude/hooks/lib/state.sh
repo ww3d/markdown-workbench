@@ -10,15 +10,23 @@
 hook_tmpdir || true # the temp folder is made known once, a subshell inherits it
 
 # The normal form both sides of the comparison take: lower case, umlauts written out, every run of
-# anything but a-z and 0-9 one blank. The haystack goes through sed and tr (fast on megabytes); a candidate
-# through state_norm_jq, which must give the same result.
+# anything but a-z and 0-9 one blank. The haystack goes through sed and tr (fast on megabytes); a candidate of the
+# match through state_norm_awk, one elsewhere through state_norm_jq; all must give the same result.
 state_norm_sh() {
   LC_ALL=C sed -e 's/ä/ae/g; s/ö/oe/g; s/ü/ue/g; s/Ä/ae/g; s/Ö/oe/g; s/Ü/ue/g; s/ß/ss/g' \
     | LC_ALL=C tr '[:upper:]' '[:lower:]' | LC_ALL=C tr -c 'a-z0-9' ' ' | LC_ALL=C tr -s ' '
 }
+# shellcheck disable=SC2016 # awk text, not shell
+# "<ids><TAB><text>" per line -> "<ids><TAB><normal form>"; run under LC_ALL=C, so every byte of another character is
+# one other character. jq takes most of a second for the normal form of a few hundred texts (ww3d/playbook#750).
+state_norm_awk='{ id = $1; s = substr($0, length(id) + 2); gsub(/ä|Ä/, "ae", s); gsub(/ö|Ö/, "oe", s); gsub(/ü|Ü/, "ue", s)
+  gsub(/ß/, "ss", s); s = tolower(s); gsub(/[^a-z0-9]+/, " ", s); sub(/^ /, "", s); sub(/ $/, "", s); print id "\t" s }'
 # shellcheck disable=SC2016 # jq text, not shell
+# Every run of other characters becomes one blank by code points, not by gsub: jq takes seconds for a gsub with
+# thousands of hits over a few hundred texts (ww3d/playbook#750).
 state_norm_jq='def norm: gsub("[äÄ]"; "ae") | gsub("[öÖ]"; "oe") | gsub("[üÜ]"; "ue") | gsub("ß"; "ss")
-  | ascii_downcase | gsub("[^a-z0-9]+"; " ") | ltrimstr(" ") | rtrimstr(" ");'
+  | ascii_downcase | explode | map(if (. >= 97 and . <= 122) or (. >= 48 and . <= 57) then . else 32 end) | implode
+  | split(" ") | map(select(. != "")) | join(" ");'
 
 # The transcript of the session: the given path, else <session>.jsonl under the projects folder.
 state_transcript() { # given path, session -> global state_tx
@@ -51,7 +59,7 @@ state_revive() { # state dir, session, transcript -> 0 done or nothing to do, 2 
   old="$(head -n 40 "$3" 2>/dev/null | jq -r --arg s "$s" 'select(.type? == "derived-from") | .sessions[]?
     | select(.via == "fork" and .id != $s) | .id' 2>/dev/null | tr -d '\r' | tail -n 1)"
   [[ $old =~ ^[0-9a-fA-F-]{8,}$ ]] || return 0
-  # An old id whose saves all ended with open boxes has a list and a mark but no state file.
+  # An old id whose saves all broke their self-check has a list and a mark but no state file.
   v="$(cutlist_latest "$old")"; om="$(state_unexamined_mark "$dir" "$old")"
   [ -s "$dir/$old.json" ] || [ -n "$v" ] || [ -s "$om" ] || return 0
   if [ -s "$dir/$old.json" ]; then cat "$dir/$old.json"; else echo '{}'; fi > "$dir/$s.old.tmp" || return 2
@@ -77,7 +85,7 @@ state_revive() { # state dir, session, transcript -> 0 done or nothing to do, 2 
     jq --arg o "$old:" --arg n "$s:" --arg s "$s" 'def rn: if type == "string" and startswith($o) then $n + .[($o | length):] else . end;
       .holder = $s | .boxes |= map(.key |= rn) | .closedKeys |= ((. // []) | map(rn)) | if .keys then .keys |= map(rn) else . end' \
       "${v%.md}.json" | ticks_write "$d/cut-$n.json" || return 2
-    ticks_register "$d/cut-$n.md"
+    ticks_register "$d/cut-$n.md" || return 2
   fi
   state_revived="$old"
 }
@@ -118,12 +126,16 @@ state_fork_tail() { # state folder, state file, new transcript, work folder -> a
   old="$(jq -r '.revivedFrom // empty' "$2" 2>/dev/null | tr -d '\r')"
   [[ $old =~ ^[0-9a-fA-F-]{8,}$ ]] || return 0
   ot="$(state_old_transcript "$1" "$old" "$3")" || return 0
+  # An old transcript there that cannot be read is said: the check did not run (ww3d/playbook#764).
+  { : < "$ot"; } 2>/dev/null || { echo "fork check: not run, $ot not readable" >&2; return 0; }
   last="$(grep -n -F '"uuid":"' "$ot" | grep -v -F '"isSidechain":true' | tail -n 1)"
   z="${last%%:*}"; u="$(grep -o '"uuid":"[^"]*"' <<< "$last" | head -n 1)"
   [ -n "$u" ] || return 0
   ! grep -q -F "$u" "$3" || return 0
   u="${u#'"uuid":"'}"; u="${u%'"'}"
   [ "$(jq -r '.cursor.uuid // empty' "$1/$old.json" 2>/dev/null | tr -d '\r')" != "$u" ] || return 0
+  # A list that cannot be written is said; grep's 1 below is then only "no uuid" (ww3d/playbook#764).
+  { : > "$4/fork-uuids.txt"; } 2>/dev/null || { echo "fork check: not run, $4/fork-uuids.txt not writable" >&2; return 0; }
   grep -o '"uuid":"[^"]*"' "$3" > "$4/fork-uuids.txt" || return 0
   c="$(grep -n -F -f "$4/fork-uuids.txt" "$ot" | tail -n 1 | cut -d: -f1)"
   [[ $c =~ ^[0-9]+$ ]] || c=0
@@ -139,6 +151,8 @@ state_old_unfinished() { # state folder, state file, marker folder -> global sta
   state_unfinished=""
   old="$(jq -r '.revivedFrom // empty' "$2" 2>/dev/null | tr -d '\r')"
   [[ $old =~ ^[0-9a-fA-F-]{8,}$ ]] || return 0
+  # The old id's state that is there and cannot be read is unknown: 2, and the caller holds (ww3d/playbook#764).
+  [ ! -e "$1/$old.json" ] || { : < "$1/$old.json"; } 2>/dev/null || { echo "cannot read $1/$old.json" >&2; return 2; }
   [ "$(jq -r '.cursor.uuid // empty' "$2" 2>/dev/null)" = "$(jq -r '.cursor.uuid // empty' "$1/$old.json" 2>/dev/null)" ] \
     || return 0
   rf="$1/$old-restore.md"; lm="$(cutlist_of "$rf")"
@@ -150,6 +164,7 @@ state_old_unfinished() { # state folder, state file, marker folder -> global sta
 state_fork_gap() { # state folder, old id, new transcript -> a candidate line on stdout or nothing
   local ot ob u n=0
   ot="$(state_old_transcript "$1" "$2" "$3")" || return 0
+  { : < "$ot"; } 2>/dev/null || { echo "fork check: not run, $ot not readable" >&2; return 0; }
   ob="$(state_fork_boundary "$3" "$ot")" || return 0
   u="$(jq -r '.cursor.uuid // empty' "$1/$2.json" 2>/dev/null | tr -d '\r')"
   [ -z "$u" ] || n="$(grep -n -m 1 -F "\"uuid\":\"$u\"" "$ot" | cut -d: -f1)"
@@ -192,24 +207,9 @@ state_cursor() { # state file, transcript [, hold] -> sets state_start, state_st
       fi
     fi
   fi
-  # A restore with an open box was not worked off (a compaction came before it was read): its start holds.
-  # Its side list counts (a tick by hand is open); a restore file without one counts its "- [ ]" lines.
-  local rf="${1%.json}-restore.md" open prev
-  if [ -n "$(cutlist_of "$rf")" ]; then open="$(state_restore_open "$rf")"
-  else
-    open="$(awk '{ sub(/\r$/, "") } /^## / { s = ($0 == "## History without a carrier" || $0 == "## Carriers changed since checked"); next }
-      s && /^- \[ \]/ { n++ } END { print n + 0 }' "$rf" 2>/dev/null)" || open=0
-  fi
-  if [[ $open =~ ^[1-9][0-9]*$ ]]; then
-    prev="$(grep -m 1 '^Since the cursor: ' "$rf" 2>/dev/null)" || prev=""
-    # Each start form written here: "after L<n>" begins one line on, "from L<n>," at that line.
-    if [[ $prev =~ after\ (the\ compaction\ boundary\ )?L([0-9]+) ]]; then prev=$((BASH_REMATCH[2] + 1))
-    elif [[ $prev =~ from\ L([0-9]+), ]]; then prev=$((BASH_REMATCH[1]))
-    else prev=1; fi
-    if [ "$prev" -lt "$state_start" ]; then
-      state_start=$prev; state_start_note="${state_start_note%%: *}: from L$prev, where the last restore began ($open open boxes)"
-    fi
-  elif [ -z "${3:-}" ] && [ "$cb" -ge "$state_start" ]; then
+  # An open box holds nothing back (ww3d/playbook#750, decision 1): it stands with its key in a list, so the start is
+  # the cursor, after a compaction the boundary behind it.
+  if [ -z "${3:-}" ] && [ "$cb" -ge "$state_start" ]; then
     state_start=$((cb + 1)); state_start_note="${state_start_note%%: *}: after the compaction boundary L$cb"
     [ -z "$state_forked" ] || state_start_note="$state_start_note, covered by the restore of ${state_forked#* }"
   fi
@@ -397,10 +397,10 @@ state_extract_bounded() { # transcript, output file [, line after which unexamin
   return 1
 }
 
-# The unexamined sentences of this reading that no report counted yet: a save that ends with open boxes and every
+# The unexamined sentences of this reading that no report counted yet: a save that breaks its self-check and every
 # compaction read the stretch behind the cursor again, and the report counts each sentence once (ww3d/playbook#727).
 # The reading takes the line from state_unexamined_from; the end of the reading is noted in a mark file beside the
-# cut lists, so a save that ends with open boxes writes no state file.
+# cut lists, so a save that breaks its self-check writes no state file.
 state_unexamined_mark() { printf '%s/ticks/%s/unexamined.json' "$1" "$2"; } # state folder, session -> mark file
 state_unexamined_from() { # mark file, transcript -> line on stdout, 0 for another transcript or no mark
   jq -r --arg t "$(ticks_canon "$2")" 'if type == "object" and (.transcript // "") == $t
@@ -413,12 +413,14 @@ state_unexamined_new() { # candidates file, mark file, transcript -> count on st
     | [$e.unexaminedNew // $e.unexamined // 0, ([$e.end.line // 0, $e.from // 0] | max),
        (if ($e.end.line // 0) >= ($e.from // 0) then $e.end.uuid // "" else "" end)] | map(tostring) | join(" ")' \
     < "$1" | tr -d '\r')" \
-    || { echo 0; return 2; }
+    || { echo 0; echo "unexamined: not counted, $1 not read" >&2; return 2; }
   read -r n l u <<< "$r"
   # A reading that ended before the mark keeps the mark's own uuid.
   [ -n "$u" ] || u="$(jq -r --arg t "$t" 'select(.transcript == $t) | .uuid // empty' "$2" 2>/dev/null | tr -d '\r')"
-  mkdir -p "${2%/*}" && jq -n --arg t "$t" --argjson l "$l" --arg u "$u" '{transcript: $t, line: $l}
-    + if $u != "" then {uuid: $u} else {} end' > "$2.tmp" && mv -f "$2.tmp" "$2"
+  if ! { mkdir -p "${2%/*}" && jq -n --arg t "$t" --argjson l "$l" --arg u "$u" '{transcript: $t, line: $l}
+    + if $u != "" then {uuid: $u} else {} end' > "$2.tmp" && mv -f "$2.tmp" "$2"; }; then
+    echo "$n"; echo "unexamined: the mark $2 not moved on, the next reading counts these again" >&2; return 2
+  fi
   echo "$n"
 }
 
@@ -508,57 +510,102 @@ state_haystack() { # folder, carriers... -> <folder>/<key>.md per text, <folder>
     state_hay_note="${state_hay_note}further channel: not checked"$'\n'
   fi
 }
+# The haystack a save read, as one file (ww3d/playbook#750, decision 3): a head with stamp, carriers and the line that
+# opens each text, then per text "<separator> <key><TAB><label>" and the text. The restore matches against it alone.
+state_carriers_save() { # folder (state_haystack's), file, carriers...
+  local dir="$1" out="$2" sep key label; shift 2
+  sep="@@carrier-$(date +%s)-$$-$RANDOM"
+  mkdir -p "${out%/*}" || return 2
+  { printf '# carriers.txt of session-state.sh save, %s\n# carriers: %s\n# separator: %s\n' \
+      "$(date -u +%Y-%m-%dT%H%MZ)" "$*" "$sep"
+    while IFS=$'\t' read -r key label; do
+      key="${key%$'\r'}"; label="${label%$'\r'}"
+      [ -r "$dir/$key.md" ] || continue
+      printf '%s %s\t%s\n' "$sep" "$key" "$label"; tr -d '\r' < "$dir/$key.md"; printf '\n'
+    done < "$dir/refs.tsv"; } > "$out.tmp" && mv -f "$out.tmp" "$out"
+}
+# The haystack back from that file: <folder>/<key>.md per text and <folder>/refs.tsv, no forge, no channel.
+state_carriers_load() { # file, folder
+  [ -r "$1" ] || return 1
+  awk -v dir="$2" 'NR <= 3 && /^# separator: / { sep = substr($0, 14); next } NR <= 3 { next }
+    sep != "" && index($0, sep " ") == 1 { split(substr($0, length(sep) + 2), p, "\t"); f = dir "/" p[1] ".md"
+      printf "" > f; print p[1] "\t" p[2] >> (dir "/refs.tsv"); next }
+    f != "" { print >> f }' "$1"
+  [ -e "$2/refs.tsv" ] || : > "$2/refs.tsv"
+}
 
-# The candidates no carrier holds: up to six words as a whole, longer ones by at least half of their 6-word
-# shingles (across line ends, as one stream). jq gives each candidate its normal form, awk holds the haystack's
-# shingles in one hash (a jq object instead took far longer, ww3d/playbook docs/provenance.md). A carried
-# candidate becomes a pair with the carrier line that holds it, or the most of its shingles.
+# The candidates no carrier holds (ww3d/playbook#750, decision 8): a candidate is carried only by its delivery id (the
+# "[rc-delivery: dlv_...]" of a message) anywhere in the haystack, or by its whole normal form, at least six words (the
+# third argument; ticks_core_found takes one), inside one carrier line; nothing near counts, as shingles paired foreign
+# sentences. A message is held without its envelope and sender, an input without the question it answers
+# (" (auf: ...)"): neither is what was said.
+# jq gives each candidate "<ids><TAB><said text on one line>", state_norm_awk its normal form; awk holds the ids in a
+# hash and the lines in one string, each line between blanks and closed by "|", which no normal form holds, so one
+# index() a candidate never spans two lines.
 # shellcheck disable=SC2016 # jq text, not shell
-state_match_jq="$state_norm_jq"'select(has("art")) | .text | norm'
+state_match_jq='def said: if .art == "message" then .text
+      | sub("^(?<a>.*) This came from another Claude session . not typed by your user.*$"; "\(.a)")
+      | gsub("Another Claude session sent a message: ?|\\[rc-delivery: [^\\]]*\\]|\\[rc . from [^\\]]*\\]|</?cross-session-message[^>]*>"; "")
+      | gsub("Answer with: rc answer .*?\\(or --text-file <path>\\)"; "") | sub("^[^ ]+: "; "")
+    elif .art == "human" or .art == "open-question" then .text | sub(" \\(auf: .*\\)$"; "") else .text end;
+  select(has("art"))
+  | [(if .art == "message" then [.text | scan("\\[rc-delivery: (dlv_[0-9A-Za-z]+)\\]") | .[0]] | join(" ") else "" end),
+     (said | split("\t") | join(" ") | split("\r") | join(" ") | split("\n") | join(" "))]
+  | join("\t")'
 # shellcheck disable=SC2016 # awk text, not shell
+# A candidate with two neighbouring words the haystack never holds side by side cannot stand in it: only one with
+# every such pair is searched, as a search of megabytes for each of a few hundred candidates takes seconds
+# (ww3d/playbook#750).
 state_match_find='
   function at(p,   lo, hi, mid) { lo = 1; hi = nl; while (lo < hi) { mid = int((lo + hi + 1) / 2); if (start[mid] <= p) lo = mid; else hi = mid - 1 }; return lo }
+  function known(n,   i) { for (i = 1; i < n; i++) if (!((w[i] " " w[i + 1]) in pair)) return 0; return 1 }
   BEGIN { nk = split(keys, key, " ") }
-  FILENAME == ARGV[1] { sub(/\r$/, ""); hay = $0; next }
+  FILENAME == ARGV[1] { sub(/\r$/, ""); hay = $0; nt = split(hay, tok, " "); for (i = 1; i < nt; i++) pair[tok[i] " " tok[i + 1]] = 1
+    delete tok; next }
   FILENAME == ARGV[2] { sub(/\r$/, "")
     if ($0 ~ /^ ?qqsrcqq [0-9]+ ?$/) { split($0, m, " "); src = key[m[2]]; ln = 0 } else ln++
-    nl++; start[nl] = pos + 2; pos += length($0) + 1; loc[nl] = src SUBSEP ln
-    n = split($0, w, " ")
-    for (i = 1; i <= n; i++) { r[rn % 6] = w[i]; rn++
-      if (rn >= 6) { s = r[(rn - 6) % 6] " " r[(rn - 5) % 6] " " r[(rn - 4) % 6] " " r[(rn - 3) % 6] " " r[(rn - 2) % 6] " " r[(rn - 1) % 6]
-                     if (!(s in set)) set[s] = loc[nl] } }
+    nl++; start[nl] = pos + 1; pos += length($0) + 3; loc[nl] = src SUBSEP ln; next }
+  FILENAME == ARGV[3] { raw++
+    for (s = $0; match(s, /dlv_[0-9A-Za-z]+/); s = substr(s, RSTART + RLENGTH)) { d = substr(s, RSTART, RLENGTH); if (!(d in id)) id[d] = loc[raw] }
     next }
-  { sub(/\r$/, ""); k = split($0, c, " "); if (k == 0) next
-    if (k <= 6) { p = index(hay, " " $0 " "); if (p == 0) print "O\t" FNR; else print "P\t" FNR "\t" loc[at(p + 1)]; next }
-    hit = 0; best = ""; top = 0; split("", cnt)
-    for (i = 1; i + 5 <= k; i++) { s = c[i] " " c[i+1] " " c[i+2] " " c[i+3] " " c[i+4] " " c[i+5]
-      if (s in set) { hit++; if (++cnt[set[s]] > top) { top = cnt[set[s]]; best = set[s] } } }
-    if (hit * 2 < k - 5) print "O\t" FNR; else print "P\t" FNR "\t" best }'
-state_match() { # folder, candidates file -> the unmatched candidates on stdout; the pairs in <folder>/pairs.txt
-  local dir="$1" f i=0 keys=""
-  jq -r "$state_match_jq" < "$2" > "$2.norm" || return 2
-  # Every text once, each behind a marker line that survives the normal form, so a line maps back to its carrier.
-  for f in "$dir"/*.md; do
-    [ -e "$f" ] || continue
-    i=$((i + 1)); keys="$keys $(basename "${f%.md}")"
-    printf 'qqsrcqq %s\n' "$i"; cat "$f"; printf '\n'
-  done > "$dir/all.raw"
+  { sub(/\r$/, ""); n = split($1, dv, " ")
+    for (i = 1; i <= n; i++) if (dv[i] in id) { print "P\t" FNR "\t" id[dv[i]] "\tid"; next }
+    if ((nw = split($2, w, " ")) >= floor && known(nw) && (p = index(hay, " " $2 " "))) print "P\t" FNR "\t" loc[at(p)] "\texact"; else print "O\t" FNR }'
+state_match() { # folder, candidates file [, fewest words of a whole-text hit, default 6] -> the unmatched candidates on
+  # stdout; the pairs in <folder>/pairs.txt
+  local dir="$1" f keys="" files=()
+  jq -r "$state_match_jq" < "$2" > "$2.said" || return 2
+  LC_ALL=C awk -F '\t' "$state_norm_awk" "$2.said" > "$2.norm" || return 2
+  # Every text once, each behind a marker line that survives the normal form, so a line maps back to its carrier, and
+  # a line end after it. One tail for all texts, not a process per text (about 10 ms each under Windows): the header
+  # it writes before each text becomes the marker, the empty /dev/null gives the last line end. BINMODE keeps the
+  # carriage returns of a text under Windows.
+  for f in "$dir"/*.md; do [ -e "$f" ] || continue; files+=("$f"); f="${f%.md}"; keys="$keys ${f##*/}"; done
+  if [ ${#files[@]} -eq 0 ]; then : > "$dir/all.raw"
+  else
+    tail -n +1 -- "${files[@]}" /dev/null | state_match_dir="$dir" awk -v BINMODE=3 -v keys="$keys" -v n="${#files[@]}" '
+      BEGIN { split(keys, key, " ") }
+      $0 == "==> " (i < n ? ENVIRON["state_match_dir"] "/" key[i + 1] ".md" : "/dev/null") " <==" { if (i == n) exit; print "qqsrcqq " ++i; next }
+      { print }' > "$dir/all.raw" || return 2
+  fi
   LC_ALL=C sed -e 's/ä/ae/g; s/ö/oe/g; s/ü/ue/g; s/Ä/ae/g; s/Ö/oe/g; s/Ü/ue/g; s/ß/ss/g' "$dir/all.raw" \
     | LC_ALL=C tr '[:upper:]' '[:lower:]' | LC_ALL=C tr -c 'a-z0-9\n' ' ' | LC_ALL=C tr -s ' ' > "$dir/all.lines" || return 2
-  { printf ' '; LC_ALL=C tr '\n' ' ' < "$dir/all.lines"; printf ' \n'; } > "$dir/hay.txt"
-  awk -F '\t' -v keys="$keys" "$state_match_find" "$dir/hay.txt" "$dir/all.lines" "$2.norm" > "$2.hits" || return 2
-  jq -c 'select(has("art"))' < "$2" | awk -F '\t' '{ sub(/\r$/, "") } NR == FNR { if ($1 == "O") keep[$2] = 1; next } FNR in keep' "$2.hits" -
+  { LC_ALL=C sed 's/.*/ & |/' "$dir/all.lines" | LC_ALL=C tr -d '\n'; printf '\n'; } > "$dir/hay.txt"
+  awk -F '\t' -v keys="$keys" -v floor="${3:-6}" "$state_match_find" "$dir/hay.txt" "$dir/all.lines" "$dir/all.raw" "$2.norm" \
+    > "$2.hits" || return 2
+  jq -c 'select(has("art"))' < "$2" | awk -F '\t' '{ sub(/\r$/, "") } NR == FNR { if ($1 == "O") keep[$2] = 1; next } FNR in keep' "$2.hits" - \
+    || return 2
   jq -r 'select(has("art")) | "L\(.l) \(.art): \(.text | gsub("[\t\r\n]"; " ") | if length > 400 then .[0:397] + "..." else . end)"' \
     < "$2" > "$2.boxes" || return 2
   awk -F '\t' -v keys="$keys" '
     function cut(s) { gsub(/[\t\r]/, " ", s); sub(/^[ ]+/, "", s); return length(s) > 400 ? substr(s, 1, 397) "..." : s }
     BEGIN { nk = split(keys, key, " ") }
     FILENAME == ARGV[1] { sub(/\r$/, ""); ref[$1] = $2; next }
-    FILENAME == ARGV[2] { sub(/\r$/, ""); if ($1 == "P") { pair[$2] = $3; want[$3] = 1 }; next }
+    FILENAME == ARGV[2] { sub(/\r$/, ""); if ($1 == "P") { pair[$2] = $3; kind[$2] = $4; want[$3] = 1 }; next }
     FILENAME == ARGV[3] { if ($0 ~ /^qqsrcqq [0-9]+$/) { split($0, m, " "); src = key[m[2]]; ln = 0; next }
                           ln++; if ((src SUBSEP ln) in want) text[src SUBSEP ln] = $0; next }
     (FNR in pair) { sub(/\r$/, ""); split(pair[FNR], a, SUBSEP)
-                    print $0 " => " (a[1] in ref ? ref[a[1]] : a[1]) ": " cut(text[pair[FNR]]) }' \
+                    print $0 " => " (a[1] in ref ? ref[a[1]] : a[1]) " (" kind[FNR] "): " cut(text[pair[FNR]]) }' \
     "$dir/refs.tsv" "$2.hits" "$dir/all.raw" "$2.boxes" > "$dir/pairs.txt" || return 2
 }
 
@@ -567,9 +614,11 @@ state_match() { # folder, candidates file -> the unmatched candidates on stdout;
 state_match_held() { # folder, candidates file
   local dir="$1" f keys=""
   if ! { [ -s "$2" ] && [ -s "$dir/hay.txt" ]; }; then echo '{}'; return 0; fi
-  for f in "$dir"/*.md; do [ -e "$f" ] && keys="$keys $(basename "${f%.md}")"; done
-  jq -r "$state_match_jq" < "$2" > "$2.norm" || return 2
-  awk -F '\t' -v keys="$keys" "$state_match_find" "$dir/hay.txt" "$dir/all.lines" "$2.norm" > "$2.hits" || return 2
+  for f in "$dir"/*.md; do [ -e "$f" ] || continue; f="${f%.md}"; keys="$keys ${f##*/}"; done
+  jq -r "$state_match_jq" < "$2" > "$2.said" || return 2
+  LC_ALL=C awk -F '\t' "$state_norm_awk" "$2.said" > "$2.norm" || return 2
+  awk -F '\t' -v keys="$keys" -v floor=6 "$state_match_find" "$dir/hay.txt" "$dir/all.lines" "$dir/all.raw" "$2.norm" \
+    > "$2.hits" || return 2
   awk -F '\t' -v keys="$keys" 'BEGIN { nk = split(keys, key, " ") }
     FILENAME == ARGV[1] { sub(/\r$/, ""); ref[$1] = $2; next }
     $1 == "P" { sub(/\r$/, ""); split($3, a, SUBSEP); print $2 "\t" (a[1] in ref ? ref[a[1]] : a[1]) }' \
@@ -676,7 +725,7 @@ state_worklist_jq='def iso: if type == "string" and test("^[0-9]{4}-[0-9]{2}-[0-
   {title: "Save list \($s)", intro: $intro, gate: "warn",
    boxes: [sort_by(if .art == "open-question" then 0 else 1 end, .l)[]
      | (.text | one) as $t
-     | {key: (if .u != null then "\($s):\(.u)" + (if .s != null then ":\(.s)" else "" end) else "\($s):L\(.l) \(.art): \($t)" end),
+     | {key: (if .u != null then "\(.u):\(.art):\(.s // 0)" else "\($s):L\(.l) \(.art): \($t)" end),
         title: "L\(.l) \(.ts) \(.art): \($t | if length > 400 then .[0:397] + "..." else . end)",
         at: (.ts | iso), kind: .art}
        + (if .art == "stale" and ($t | test("^.* — [^ ]+ ist [^ ]+ [(]Stand [^)]*[)]$")) then
@@ -691,12 +740,15 @@ state_cut_keys() { # side list (locked by the caller), session of the history, c
   # Through a file: the keys of a long history are too long for a command line. Keys that were not computed stay
   # out of the list, so the report has none rather than an empty set.
   local k="${1%.json}.keys.tmp" rc=0
-  if jq -sc --arg S "$2" '[.[] | select(.art == "human" or .art == "open-question" or .art == "message")
-    | if .u != null then "\($S):\(.u)" + (if .s != null then ":\(.s)" else "" end)
-      else "\($S):L\(.l) \(.art): \(.text | gsub("[\t\r\n]"; " "))" end] | unique' < "$3" > "$k"; then
+  if state_cut_keys_file "$2" "$3" "$k"; then
     jq --slurpfile k "$k" '.keys = $k[0]' "$1" | ticks_write "$1" || rc=2
   else rc=2; fi
   rm -f "$k"; return "$rc"
+}
+state_cut_keys_file() { # session of the history, candidates file, out file
+  jq -sc --arg S "$1" '[.[] | select(.art == "human" or .art == "open-question" or .art == "message")
+    | if .u != null then "\(.u):\(.art):\(.s // 0)"
+      else "\($S):L\(.l) \(.art): \(.text | gsub("[\t\r\n]"; " "))" end] | unique' < "$2" > "$3"
 }
 # The list of this save is a list of a cut (lib/cutlist.sh): it begins with what did not end in the session's last
 # list; the file the session reads (<session>-save.md) names it.
@@ -710,13 +762,43 @@ state_worklist() { # unmatched candidates file, read file, session [, unexamined
   state_cut="$(cutlist_reserve "$3")" || { rm -f "$2.spec"; return 2; }
   side="$(ticks_side "$state_cut")"
   ticks_lock "$side" || { rm -f "$2.spec"; return 2; }
-  cutlist_build "$state_cut" "$2.spec" "$3" save "$held" "${4:-0}" ${prev:+"$(ticks_side "$prev")"}; local rc=$?
-  [ "$rc" -ne 0 ] || { state_restore_saved "$side" "$(ticks_now)"; [ -z "${5:-}" ] || state_cut_keys "$side" "$3" "$5/cand.jsonl"; }
+  cutlist_keep="${5:-}" cutlist_build "$state_cut" "$2.spec" "$3" save "$held" "${4:-0}" ${prev:+"$(ticks_side "$prev")"}; local rc=$?
+  # A write of the list that fails after the build ends the save too: no cursor on the stand before it.
+  [ "$rc" -ne 0 ] || { state_restore_saved "$side" "$(ticks_now)" \
+    && { [ -z "${5:-}" ] || state_cut_keys "$side" "$3" "$5/cand.jsonl"; }; } || rc=2
   ticks_unlock; rm -f "$2.spec"
   [ "$rc" -eq 0 ] || return 2
   cutlist_read_file "$state_cut" "$2" || return 2
-  state_open="$(ticks_open_count "$side")"; [[ $state_open =~ ^[0-9]+$ ]] || return 2
+  state_open="$(ticks_count "$3")"; [[ $state_open =~ ^[0-9]+$ ]] || return 2
   state_unchecked="$(jq "$ticks_state_jq"' with_state | [.boxes[] | select(.state == "u")] | length' "$side" | tr -d '\r')"
+}
+
+# The self-check of a cut (ww3d/playbook#750, decision 5), after its list is written: coverage - every candidate of
+# the reading is paired or has its key in a list of the session - and balance - every key that did not end stands in
+# the newest list. The fields for the cut's line on stdout: {check: "ok" | [breaks], oldestOpenAt, ownOpen, open,
+# restoreBytes (null: a save writes no restore file)}.
+# With the keep folder of the cut's build (cutlist_keep), the ledger of the lists before it goes on with its own list.
+state_self_check() { # session, session of the history, candidates file, unmatched file [, keep folder]
+  local led v side k="${5:-}" for=""; led="$(hook_mktemp ledger)" || return 2
+  v="$(cutlist_latest "$1")"; [ -n "$v" ] || { rm -f "$led"; return 2; }
+  side="$(ticks_side "$v")"
+  [ -z "$k" ] || [ ! -s "$k/ledger-olds.json" ] || { IFS= read -r for < "$k/ledger-olds.for"; } 2>/dev/null || :
+  if [ "$for" = "$side" ]; then jq -n --slurpfile lo "$k/ledger-olds.json" "$ticks_ledger_def"' ledger($lo[0])' "$side" > "$led"
+  else ticks_ledger_file "$led" "$1" all; fi || { rm -f "$led"; return 2; }
+  jq -n -c --slurpfile l "$led" --slurpfile side "$side" --slurpfile c "$3" --slurpfile o "$4" \
+    --arg S "$2" --argjson n "$(cutlist_n "$v")" "$ticks_state_jq"'
+    def k: if .u != null then "\(.u):\(.art):\(.s // 0)" else "\($S):L\(.l) \(.art): \(.text | gsub("[\t\r\n]"; " "))" end | ckey;
+    $l[0] as $l | (reduce (($side[0].closedKeys // [])[] | ckey) as $x ({}; .[$x] = true)) as $closed
+    | [$c[] | select(has("art"))] as $cand | (reduce ($o[] | select(has("art")) | k) as $x ({}; .[$x] = true)) as $open
+    | [$cand[] | k as $x | select($open[$x] and $l[$x] == null and ($closed[$x] | not)) | "L\(.l) \(.art)"] as $lost
+    | [$l[] | select(.state != "x" and .n != $n)] as $gone
+    | [$l[] | select(.n == $n and .state == "open")] as $now
+    | {check: ((if $lost == [] then [] else ["coverage: \($lost | length) of \($cand | length) candidates neither paired nor in a list (\($lost[0:5] | join(", ")))"] end)
+        + [$gone[0:20][] | "balance: \(.key) (\(.kind // "-")) did not end in cut-\(.n) and is missing from cut-\($n)"]
+        | if . == [] then "ok" else . end),
+       oldestOpenAt: ([$now[] | select(.own | not) | .at | select(. != null)] | min),
+       ownOpen: ([$now[] | select(.own)] | length), open: ([$now[] | select(.own | not)] | length), restoreBytes: null}' | tr -d '\r'
+  local rc=$?; rm -f "$led"; return "$rc"
 }
 
 # Boxes under "## Open points" of a named carrier that run over 600 characters or append history outside
@@ -795,7 +877,9 @@ state_changed() { # folder, checkedAt (ISO), transcript, start line, carriers...
   wait
   for r in "${repos[@]}"; do
     k="${r//\//_}"
-    if [ -s "$dir/since-$k.json" ]; then jq -c --arg r "$r" '{repo: $r, items: (if type == "array" then . else [] end)}' "$dir/since-$k.json" 2>/dev/null
+    # An answer that cannot be read is no "nothing changed" (ww3d/playbook#764).
+    if [ -s "$dir/since-$k.json" ]; then jq -c --arg r "$r" '{repo: $r, items: (if type == "array" then . else [] end)}' "$dir/since-$k.json" 2>/dev/null \
+      || echo "carriers changed: not checked for $r (its answer was not read)" >&2
     else echo "carriers changed: not checked for $r ($(head -c 200 "$dir/since-$k.err" 2>/dev/null | tr '\r\n' '  '))" >&2; fi
   done > "$dir/issues.jsonl" 2> "$dir/changed.note"
   # The comments of each carrier the forge names as changed.
@@ -808,15 +892,22 @@ state_changed() { # folder, checkedAt (ISO), transcript, start line, carriers...
   wait
   for c in "$@"; do
     k="$(state_key "$c")"
-    [ -s "$dir/comments-$k.json" ] && jq -c --arg c "$c" '{ref: $c, items: (if type == "array" then . else [] end)}' "$dir/comments-$k.json" 2>/dev/null
+    [ ! -s "$dir/comments-$k.json" ] || jq -c --arg c "$c" '{ref: $c, items: (if type == "array" then . else [] end)}' "$dir/comments-$k.json" 2>/dev/null \
+      || echo "carriers changed: the comments of $c not read" >> "$dir/changed.note"
   done > "$dir/comments.jsonl"
-  tail -n "+$from" "$t" 2>/dev/null | jq -nRc --arg home "$(state_home)" --args "$state_writes_jq" "$@" 2>/dev/null > "$dir/writes.json" || echo '[]' > "$dir/writes.json"
+  tail -n "+$from" "$t" 2>/dev/null | jq -nRc --arg home "$(state_home)" --args "$state_writes_jq" "$@" 2>/dev/null > "$dir/writes.json" \
+    || { echo '[]' > "$dir/writes.json"; echo "carriers changed: this session's own writes not read" >> "$dir/changed.note"; }
   cat "$dir/changed.note"
   jq -nr --arg at "$at" --slurpfile w "$dir/writes.json" --slurpfile issues "$dir/issues.jsonl" \
     --slurpfile comments "$dir/comments.jsonl" --args "$state_changed_jq" "$@" 2>/dev/null
 }
 
 # --- the restore file, shared by restore-compact-state.sh and session-state.sh restore --from ----------------
+# The lines state_step_jq can use, in their order: a text, a skill, a todo or task call, a command, a task number in a
+# tool result. The rest of a transcript (tool calls and results, a hundred megabytes in a long session) costs jq seconds
+# to parse (ww3d/playbook#750); -a reads a transcript with a stray binary byte as text. The lines go to a file, not a
+# pipe: a pipe of megabytes into the native jq under Windows costs more than the filter saves.
+state_step_grep=(-aF -e '"text"' -e '"Skill"' -e TodoWrite -e TaskCreate -e TaskUpdate -e '<command-name>' -e 'Task #')
 read -r -d '' state_step_jq <<'JQ'
 def flat: if type == "string" then . elif type == "array" then [.[] | select(.type? == "text") | .text] | join("\n")
   elif . == null then "" else tostring end;
@@ -866,18 +957,31 @@ JQ
 # <folder>/cand.jsonl (where a transcript was read), the carriers changed since checkedAt, the further channel's
 # changes since checked, the open posts of a predecessor (state_posts_of) and the tool additions. Each has its own
 # time limit; the caller's hook has one too (settings.json).
+# The match runs against the carrier text of the last save (STATE_CARRIERS_FILE, state_carriers_load), without the
+# forge; only a successor whose predecessor left none there fetches (STATE_CARRIERS_FETCH=1). The forge's checks -
+# the stand of the references, the carriers changed - run only with STATE_GATHER_FORGE=1 (ww3d/playbook#750,
+# decision 3: the caller sets it where 20 s of its budget are left).
 state_restore_gather() { # folder, transcript ('' where none was read), start line, checked, checkedAt, carriers...
   local dir="$1" t="$2" from="$3" checked="$4" at="$5"
   shift 5
   export STATE_GH_TIMEOUT=10
-  if [ $# -gt 0 ] && command -v gh >/dev/null 2>&1; then
-    ( state_haystack "$dir" "$@" > /dev/null 2> "$dir/hay.log"; printf '%s' "$state_hay_note" > "$dir/hay.note"
+  if [ $# -gt 0 ]; then
+    { if state_carriers_load "${STATE_CARRIERS_FILE:-}" "$dir"; then :
+      elif [ "${STATE_CARRIERS_FETCH:-}" = 1 ] && command -v gh >/dev/null 2>&1; then
+        state_haystack "$dir" "$@" > /dev/null 2> "$dir/hay.log"; printf '%s' "$state_hay_note" > "$dir/hay.note"
+      else printf 'no carrier text of the last save (%s)' "${STATE_CARRIERS_FILE:-none named}" > "$dir/hay.log"; fi
       # Written whole or not at all: a gathering ended by its time limit leaves no half list.
       [ -z "$t" ] || [ -s "$dir/hay.log" ] || { state_match "$dir" "$dir/cand.jsonl" > "$dir/open.part" 2>/dev/null \
         && mv -f "$dir/open.part" "$dir/open.jsonl"; }
       # The truth receipt: the open boxes of the carriers against the state of their references.
-      state_stale_lines "$dir" "" "$@" > "$dir/stale-lines.jsonl" 2>/dev/null
-      TICKS_TIMEOUT=10 state_stale "$dir/stale-lines.jsonl" "$dir" > "$dir/stale.jsonl" 2>/dev/null ) &
+      if [ "${STATE_GATHER_FORGE:-1}" = 1 ] && command -v gh >/dev/null 2>&1; then
+        # Lines that were not all read are said in the note state_stale begins anew (ww3d/playbook#764).
+        sg_lines=ok; state_stale_lines "$dir" "" "$@" > "$dir/stale-lines.jsonl" 2>/dev/null || sg_lines=""
+        TICKS_TIMEOUT=10 state_stale "$dir/stale-lines.jsonl" "$dir" > "$dir/stale.jsonl" 2>/dev/null
+        [ -n "$sg_lines" ] || echo 'stale check: not every carrier body or pair was read' >> "$dir/stale.note"
+      fi; } &
+  fi
+  if [ $# -gt 0 ] && [ "${STATE_GATHER_FORGE:-1}" = 1 ] && command -v gh >/dev/null 2>&1; then
     if [[ $at =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}T ]]; then
       { mkdir -p "$dir/ch" && { state_changed "$dir/ch" "$at" "${t:-/dev/null}" "$from" "$@" > "$dir/changed.part" 2>&1
         mv -f "$dir/changed.part" "$dir/changed.txt"; }; } &
@@ -948,7 +1052,7 @@ state_restore_list() { # rendered (masked), read file, session, source (compact|
   cs="$(printf '%s\n' ${rs_carriers[@]+"${rs_carriers[@]}"} | jq -R 'select(length > 0)' | jq -sc .)" || return 2
   # The keys go through a file: a long history makes them too long for a command line ("Argument list too long").
   hk="$7/keys.json"; echo '[]' > "$hk" || return 2
-  [ -z "$6" ] || [ ! -s "$6" ] || jq -sc --arg S "$hs" '[.[] | select(has("art")) | {key: (if .u != null then "\($S):\(.u)" + (if .s != null then ":\(.s)" else "" end)
+  [ -z "$6" ] || [ ! -s "$6" ] || jq -sc --arg S "$hs" '[.[] | select(has("art")) | {key: (if .u != null then "\(.u):\(.art):\(.s // 0)"
     else "\($S):L\(.l) \(.art): \(.text | gsub("[\t\r\n]"; " "))" end), answer}]' < "$6" > "$hk" || return 2
   jq -Rs --argjson cs "$cs" --arg S "$hs" --arg ev "${STATE_EVENT:-}" --slurpfile hk "$hk" "\$hk[0] as \$hk | $state_restore_jq" < "$1" > "$1.spec" || return 2
   prev="$(cutlist_latest "$s")"; [ -z "$prev" ] || prev="$(ticks_side "$prev")"
@@ -958,11 +1062,17 @@ state_restore_list() { # rendered (masked), read file, session, source (compact|
   state_cut="$(cutlist_reserve "$s")" || { rm -f "$1.spec"; return 2; }
   side="$(ticks_side "$state_cut")"
   ticks_lock "$side" || { rm -f "$1.spec"; return 2; }
-  cutlist_build "$state_cut" "$1.spec" "$s" "$4" "$held" "${state_unexamined:-0}" "$prev" "${8:-}"; rc=$?
-  [ "$rc" -ne 0 ] || state_cut_keys "$side" "$hs" "$7/cand.jsonl"
+  # The keys of the report go into the list with its build: a write of its own renders a list of megabytes once more.
+  local keys="" krc=0
+  if [ -s "$7/cand.jsonl" ]; then
+    if state_cut_keys_file "$hs" "$7/cand.jsonl" "$7/cut-keys.json"; then keys="$7/cut-keys.json"; else krc=2; fi
+  fi
+  cutlist_keep="$7" cutlist_keys="$keys" cutlist_build "$state_cut" "$1.spec" "$s" "$4" "$held" "${state_unexamined:-0}" \
+    "$prev" "${8:-}"; rc=$?
+  [ "$krc" -eq 0 ] || rc=2
   ticks_unlock; rm -f "$1.spec"
   [ "$rc" -eq 0 ] || return 2
-  cutlist_read_file "$state_cut" "$2"
+  restore_write "$state_cut" "$2" "$s" "$hs" "$7"
 }
 # The open boxes of the list a read file names.
 state_restore_open() { # read file -> the number on stdout
@@ -973,10 +1083,13 @@ state_restore_open() { # read file -> the number on stdout
 # A save closes the boxes "compaction instruction did not arrive" and "Restore unvollstaendig" in its own list: that
 # save is what they ask for (q1889 a, point 2; ww3d/playbook#750).
 state_restore_saved() { # side list (locked by the caller), time of the save (ISO)
-  local id
-  for id in $(jq -r "$ticks_state_jq"' with_state | .boxes[] | select(.state == "open" and (.kind == "instruction" or .kind == "restore-incomplete")) | .id' "$1" | tr -d '\r'); do
+  local id ids
+  # A list that cannot be read fails the save, never leaves the boxes open unsaid (ww3d/playbook#764).
+  ids="$(jq -r "$ticks_state_jq"' with_state | .boxes[] | select(.state == "open" and (.kind == "instruction" or .kind == "restore-incomplete")) | .id' "$1" | tr -d '\r')" \
+    || return 2
+  for id in $ids; do
     ticks_journal "$1" "$(jq -nc --arg b "$id" --arg at "$2" '{box: $b, how: "done", ref: "session-state.sh save", by: "tool",
-      evidence: {ok: true, kind: "save", ref: "session-state.sh save", at: $at}, at: $at, text: "save at \($at)"}')"
+      evidence: {ok: true, kind: "save", ref: "session-state.sh save", at: $at}, at: $at, text: "save at \($at)"}')" || return 2
   done
 }
 
@@ -1046,7 +1159,8 @@ state_restore_render() { # folder
     if [ -z "$rs_checked_at" ]; then changed="Not checked: no save with exit 0 in this session (no checkedAt)."
     elif [ ${#rs_carriers[@]} -eq 0 ]; then changed="Not checked: the last save named no carrier."
     else changed="Since $rs_checked (checkedAt $rs_checked_at), changes of the session's own write calls left out."
-      if [ -e "$work/changed.txt" ]; then c_out="$(tr -d '\r' < "$work/changed.txt" 2>/dev/null)"
+      if [ "${rs_skipped:-0}" -gt 0 ]; then c_out="not checked (budget): next save"
+      elif [ -e "$work/changed.txt" ]; then c_out="$(tr -d '\r' < "$work/changed.txt" 2>/dev/null)"
       elif ! command -v gh >/dev/null 2>&1; then c_out="carriers changed: not checked (gh not found)"
       elif [ -n "${rs_incomplete:-}" ]; then c_out="carriers changed: not checked (the restore ran out of time)"
       else c_out="carriers changed: not checked (checkedAt '$rs_checked_at' is no ISO time)"; fi
@@ -1056,7 +1170,7 @@ state_restore_render() { # folder
     c_out="$({ jq -r '"- [ ] stale: \(.text)"' < "$work/stale.jsonl" | tr -d '\r'; cat "$work/stale.note"; } 2>/dev/null)"
     [ -z "$c_out" ] || changed="$changed"$'\n\n'"$c_out"
     if [ -z "${PLAYBOOK_CARRIER_TEXT_CMD:-}" ]; then changed="$changed"$'\n\n'"further channel: not checked"
-    elif [ -n "$rs_checked" ]; then changed="$changed"$'\n\n'"Further channel (PLAYBOOK_CARRIER_TEXT_CMD changed $rs_checked):"$'\n\n'"$(state_gathered "$work/channel-changed.txt" 'further channel')"; fi
+    elif [ -n "$rs_checked" ]; then changed="$changed"$'\n\n'"Further channel (PLAYBOOK_CARRIER_TEXT_CMD changed $rs_checked):"$'\n\n'"$(state_gathered "$work/channel-changed.txt" 'further channel' | sed 's/^/> /')"; fi
     state_section "Carriers changed since checked" "$changed"
 
     if [ -n "$rs_txnote" ]; then
@@ -1064,7 +1178,7 @@ state_restore_render() { # folder
                "Helper results since the cursor"; do state_section "$h" "_not readable: ${rs_txnote}_"; done
     else
       # shellcheck disable=SC2016 # jq text, not shell
-      entry='"### L\(.l) \(.ts)" + (if .from then " " + .from else "" end) + "\n\n" + (.full // .text)'
+      entry='"### L\(.l) \(.ts)" + (if .from then " " + .from else "" end) + "\n\n" + ((.full // .text) | split("\n") | map("> " + .) | join("\n"))'
       state_section "The maintainer's sentences since the cursor" \
         "$(jq -r "select(.art == \"human\" or .art == \"open-question\") | $entry + \"\n\"" < "$work/cand.jsonl" 2>/dev/null | tr -d '\r')"
       state_section "Messages of other sessions since the cursor" \
@@ -1074,15 +1188,16 @@ state_restore_render() { # folder
     fi
   fi
   if [ -z "${PLAYBOOK_CARRIER_TEXT_CMD:-}" ]; then state_section "Tool additions" "tool additions: not checked"
-  else state_section "Tool additions" "$(state_gathered "$work/extra.txt" 'tool additions')"; fi
+  else state_section "Tool additions" "$(state_gathered "$work/extra.txt" 'tool additions' | sed 's/^/> /')"; fi
 }
 
 # The state check of the references in the pairs and open boxes (ww3d/playbook#672); it needs the jq texts above.
 # shellcheck source=SCRIPTDIR/stale.sh
 . "${BASH_SOURCE[0]%/*}/stale.sh"
 # The read parts of a large restore file (ww3d/playbook#672).
-# shellcheck source=SCRIPTDIR/parts.sh
-. "${BASH_SOURCE[0]%/*}/parts.sh"
 # The work list and the restore file are lists of the tick tool (ww3d/playbook#688).
 # shellcheck source=SCRIPTDIR/ticks.sh
 . "${BASH_SOURCE[0]%/*}/ticks.sh"
+# The read files of a restore (ww3d/playbook#750, decision 2).
+# shellcheck source=SCRIPTDIR/restore.sh
+. "${BASH_SOURCE[0]%/*}/restore.sh"

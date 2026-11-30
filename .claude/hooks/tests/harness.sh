@@ -31,6 +31,8 @@ export PLAYBOOK_PB_BIN=/dev/null
 # case that needs one sets PLAYBOOK_CARRIER_TEXT_CMD, PLAYBOOK_SESSION_KIND or PLAYBOOK_CUT_CLOCK itself, every
 # "without" case would otherwise inherit it. Cleared here, so a section reads the same in every environment.
 unset PLAYBOOK_CARRIER_TEXT_CMD PLAYBOOK_SESSION_KIND PLAYBOOK_CUT_CLOCK
+# The rc session the seat of a list entry is asked for (ww3d/playbook#750): only the cases of the seat set one.
+unset RC_SESSION TICKS_SEAT_DEADLINE
 # ticks.sh counts its three per process of the agent host's call (ww3d/playbook#750): the cases name the call in a
 # transcript, the cases of the process set CLAUDE_PID themselves.
 unset CLAUDE_PID
@@ -167,6 +169,22 @@ check_not_contains() { # label, needle, haystack
   else ok "$1" "not found"; fi
 }
 
+# A file or folder this user cannot read (ww3d/playbook#764): chmod under Linux, a deny entry under Windows, where
+# Git Bash's -r and chmod do not stop an open. 1 where it can be read all the same (root under Linux): the caller skips.
+lock_read() { # path
+  case "$(uname -s 2>/dev/null)" in
+    MINGW*|MSYS*|CYGWIN*) MSYS2_ARG_CONV_EXCL='*' icacls "$(cygpath -w "$1")" /deny "${USERNAME:-$USER}:(R)" > /dev/null 2>&1 ;;
+    *) chmod 000 "$1" ;;
+  esac
+  if [ -d "$1" ]; then ! ls -A "$1" > /dev/null 2>&1; else ! { : < "$1"; } 2>/dev/null; fi
+}
+unlock_read() { # path
+  case "$(uname -s 2>/dev/null)" in
+    MINGW*|MSYS*|CYGWIN*) MSYS2_ARG_CONV_EXCL='*' icacls "$(cygpath -w "$1")" /remove:d "${USERNAME:-$USER}" > /dev/null 2>&1 ;;
+    *) if [ -d "$1" ]; then chmod 755 "$1"; else chmod 644 "$1"; fi ;;
+  esac
+}
+
 present_file() { if [ -e "$2" ]; then ok "$1" kept; else bad "$1" removed kept; fi; }
 absent_file() { if [ -e "$2" ]; then bad "$1" kept removed; else ok "$1" removed; fi; }
 
@@ -271,6 +289,10 @@ cs_restore() { # session, transcript, [PATH], [project root, default $cs_proj], 
 }
 # session, [project root] -> the restore file
 cs_rfile() { printf '%s/.agent/state/%s-restore.md' "${2:-$cs_proj}" "$1"; }
+# session, [project root] -> the whole stand beside it (restore-all.md): the eight sections, every entry verbatim
+cs_afile() { printf '%s/.agent/state/%s-restore-all.md' "${2:-$cs_proj}" "$1"; }
+# session, [project root] -> the session's open entries with a duty (ticks.sh count), the number the hint names
+cs_count() { (CLAUDE_PROJECT_DIR="${2:-$cs_proj}" bash "$hooks/ticks.sh" count --session "$1" < /dev/null 2>/dev/null); }
 
 # Transcript lines for session-state.sh save and the restore, one per call; uuid and line count go up together.
 # The time is 2026-11-12T10:<line % 60>:00Z unless TX_TS names it; TX_UUID_GROUP replaces the uuid's second group.

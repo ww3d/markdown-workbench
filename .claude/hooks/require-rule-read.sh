@@ -130,11 +130,17 @@ skill_trigger() { # skill name -> global skill_trig; status 1 for a skill the ta
   done
   return 1
 }
+# A session that already holds a restore owes none again (ww3d/playbook#750): its succession file was read, or
+# session-state.sh restore --none, --from or --succession left the marker.
+restore_done() { # session
+  [ -e "$gate_dir/$1-restored" ] || [ -e "${CLAUDE_PROJECT_DIR:-$PWD}/.agent/state/$1-succession.done" ]
+}
 upe_re='"hook_event_name"[[:space:]]*:[[:space:]]*"UserPromptExpansion"'
 if [[ $input =~ $upe_re ]]; then
   # A typed /controller-mode owes the restore of its predecessor (step 0b below, ww3d/playbook#672).
   ctl_re='"command_name"[[:space:]]*:[[:space:]]*"/?([A-Za-z0-9_.-]+:)?'"$restore_skill"'"'
   if [[ $input =~ $ctl_re ]] && [[ ${input:0:2000} =~ $sid0_re ]]; then
+    ! restore_done "${BASH_REMATCH[1]}" || exit 0
     { mkdir -p "$gate_dir" && printf 'controller-mode' > "${gate_dir}/${BASH_REMATCH[1]}-restore-owed"; } 2>/dev/null &&
     printf '{"hookSpecificOutput":{"hookEventName":"UserPromptExpansion","additionalContext":"Restore gate (ww3d/playbook#672): /controller-mode reads its predecessor first - as a successor bash .claude/hooks/session-state.sh restore --from <carrier of the seat> --predecessor <name>, at a first start bash .claude/hooks/session-state.sh restore --none \\"<reason>\\"; until then every call but reading and that restore is refused."}}\n'
     exit 0
@@ -166,13 +172,32 @@ if [[ ${input:0:2000} =~ $sid0_re ]]; then
   done
 fi
 
-# A lone `session-state.sh restore<rest>` in a Bash or PowerShell call, nothing chained to it.
+# A lone `[bash] <path>session-state.sh restore<rest>` in a Bash or PowerShell call, nothing chained to it
+# (ww3d/playbook#750): outside quotes only plain words, and at most one reason in '...' (any character but ') or
+# "..." (no $ or backtick, which the shell expands there). Bash also reads a backslash as an escape, so there it
+# passes only inside '...'; PowerShell ends a string at a typographic quote too, so there none passes.
 lone_restore() { # regex the words after "restore" must match
-  local cmd_re='"command"[[:space:]]*:[[:space:]]*"(([^"\\]|\\.)*)"' cmd
+  local cmd_re='"command"[[:space:]]*:[[:space:]]*"(([^"\\]|\\.)*)"' cmd re u w d q s="[^']" b='' nb=\\
   [ "$call_tool" = Bash ] || [ "$call_tool" = PowerShell ] || return 1
   [[ $input =~ $cmd_re ]] || return 1
-  cmd="${BASH_REMATCH[1]}"
-  [[ $cmd =~ session-state\.sh[\"\']?[[:space:]]+restore$1 && ! $cmd =~ [\;\&\|\`\<\>]|\$\( ]]
+  # The JSON string as the shell gets it: \\ and \" decoded, any other escape keeps its backslash; a \u escape
+  # could hide a quote.
+  cmd="${BASH_REMATCH[1]//\\\\/$'\001'}"
+  [[ $cmd != *'\u'* ]] || return 1
+  # A line break the JSON escapes is a second command in every shell, quoted or not: never lone.
+  [[ $cmd != *'\n'* && $cmd != *'\r'* ]] || return 1
+  cmd="${cmd//\\\"/\"}"; cmd="${cmd//$'\001'/\\}"
+  if [ "$call_tool" = PowerShell ]; then
+    for q in 98 99 9a 9b 9c 9d 9e; do # U+2018 to U+201E in UTF-8
+      printf -v q '%b' "\\xe2\\x80\\x$q"
+      [[ $cmd != *"$q"* ]] || return 1
+    done
+    b=\\ nb=''
+  fi
+  u="[${b}A-Za-z0-9_./:#@%+=,~[:space:]-]" w="[${b}A-Za-z0-9_./:#@%+=,~-]" d="[^\"\$\`${nb}]"
+  re="^[[:space:]]*(bash[[:space:]]+)?(\"$d*session-state\\.sh\"|'$s*session-state\\.sh'|$w*session-state\\.sh)"
+  re+="[[:space:]]+restore$1$u*((\"$d*\"|'$s*')$u*)?\$"
+  [[ $cmd =~ $re ]]
 }
 
 # --- step 0: the lock after a compaction (ww3d/playbook#487) -----------------
@@ -253,7 +278,8 @@ if [[ ${input:0:2000} =~ $sid_re ]]; then compact_lock "${BASH_REMATCH[1]}" || t
 
 # --- step 0b: a controller reads its predecessor first (ww3d/playbook#672, decision 3) ---------------------------
 # A start of /controller-mode (the Skill call here, the typed one in the UserPromptExpansion branch above) leaves
-# <session>-restore-owed. While it stands, every call this hook sees is refused but a lone
+# <session>-restore-owed, unless the session already holds a restore (restore_done). While it stands, every call this
+# hook sees is refused but a lone
 # `session-state.sh restore ...` (reading passes: this hook never sees it); restore --from (once the restore file
 # stands) and restore --none "<reason>" remove it. Sub-agents are free; without the marker this costs one file test.
 restore_lock() { # session
@@ -261,7 +287,7 @@ restore_lock() { # session
   local agent_re='"agent_id"[[:space:]]*:[[:space:]]*"[^"]' ctl_re='"skill"[[:space:]]*:[[:space:]]*"/?([A-Za-z0-9_.-]+:)?'"$restore_skill"'"'
   [[ ! $input =~ $agent_re ]] || return 0
   if [ "$call_tool" = Skill ] && [[ $input =~ $ctl_re ]]; then
-    { mkdir -p "$gate_dir" && printf 'controller-mode' > "$marker"; } 2>/dev/null || true
+    restore_done "$1" || { mkdir -p "$gate_dir" && printf 'controller-mode' > "$marker"; } 2>/dev/null || true
     return 0
   fi
   [ -f "$marker" ] || return 0

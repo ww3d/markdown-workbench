@@ -176,10 +176,11 @@ cut_list_of() { # read file
   [ -n "$l" ] && [ -r "$(ticks_side "$l")" ] && printf '%s' "$l"
   return 0
 }
-# The balance of the cut's list for the report, null where the read file names none.
+# The balance of the cut's list for the report, null where the read file names none; a list that cannot be read
+# fails it, never a line without its balance (ww3d/playbook#764).
 cut_balance() { # read file -> JSON on stdout
   local l; l="$(cut_list_of "$1")"
-  if [ -n "$l" ]; then cutlist_balance "$l" || echo null; else echo null; fi
+  if [ -n "$l" ]; then cutlist_balance "$l" || { echo null; return 2; }; else echo null; fi
 }
 
 # The boxes of the restore file, per section: open, carried (a proof after the last "->" naming owner/repo#N, #N or a
@@ -226,13 +227,8 @@ cut_marker_get() { # marker, key -> the value of its last "key=" line
   printf '%s' "${v%$'\r'}"
 }
 
-# Known token shapes masked, the same expression as restore-compact-state.sh.
-cut_mask() {
-  sed -E -e 's/(gh[pousr]_)[A-Za-z0-9]{20,}/\1[masked]/g' -e 's/github_pat_[A-Za-z0-9_]{20,}/github_pat_[masked]/g' \
-    -e 's/(sk-(ant-)?)[A-Za-z0-9_-]{20,}/\1[masked]/g' -e 's/(xox[abprs]-)[A-Za-z0-9-]{10,}/\1[masked]/g' \
-    -e 's/AKIA[0-9A-Z]{16}/AKIA[masked]/g' -e 's/(glpat-)[A-Za-z0-9_-]{20,}/\1[masked]/g' \
-    -e 's/([Bb][Ee][Aa][Rr][Ee][Rr][[:space:]]+)[A-Za-z0-9._~+\/=-]{20,}/\1[masked]/g'
-}
+# shellcheck source=SCRIPTDIR/mask.sh
+. "${BASH_SOURCE[0]%/*}/mask.sh"
 
 # Appends lines to the local file, each with sent false, unless one with the same boundary stands there, whatever its
 # session: a forked transcript carries the boundary's uuid under a new id (ww3d/playbook#750). A line with a cutId
@@ -275,6 +271,10 @@ cut_append() { # cuts file, lines (one JSON object a line)
   if { grep -v -F "${old[@]}" "$1"; printf '%s\n' "$out"; } > "$tmp" && mv -f "$tmp" "$1"; then return 0; fi
   rm -f "$tmp"; return 1
 }
+
+# One line that must reach the file: empty is a producer that failed (a jq ended without output), never "nothing to
+# write"; the report then ends with 2 and its caller keeps the marker (ww3d/playbook#764).
+cut_append_one() { [ -n "$2" ] && cut_append "$1" "$2"; } # cuts file, one JSON line
 
 # Tenths of a second since this library was loaded; PLAYBOOK_CUT_CLOCK replaces the clock (a command printing tenths).
 cut_t0="${EPOCHREALTIME/[.,]/}"
@@ -360,7 +360,7 @@ cut_switch() { # marker, own transcript ('' unreadable), session, done, freeAt (
   at="$(cut_marker_get "$mk" at)"; from="$(cut_marker_get "$mk" from)"; [[ $from =~ ^[0-9]+$ ]] || from=0
   rf="$(cut_marker_get "$mk" restore)"; h="$(cut_marker_get "$mk" stopHolds)"; [[ $h =~ ^[0-9]+$ ]] || h=0
   saved="$(cut_marker_get "$mk" saved)"; [ "$saved" = true ] || saved=false
-  if [ -n "$rf" ] && [ -r "$rf" ]; then boxes="$(cut_boxes "$rf")"; bal="$(cut_balance "$rf")"; else nc+=(restore); fi
+  if [ -n "$rf" ] && [ -r "$rf" ]; then { boxes="$(cut_boxes "$rf")" && bal="$(cut_balance "$rf")"; } || return 2; else nc+=(restore); fi
   [ "$(cut_marker_get "$mk" history)" != unreadable ] || nc+=(predecessor-transcript)
   needs="$(cut_needs "$mk" "$at" "$3")"
   if [ -n "$tx" ] && [ -r "$tx" ]; then
@@ -404,17 +404,19 @@ cut_jsonfile() { # JSON -> path of a temp file holding it, on stdout
   printf '%s' "$1" > "$f" && printf '%s' "$f"
 }
 
-# The report of a save (question 1916 a): the cut's list and its balance, at the time of the save.
-cut_save() { # session, list (view), cuts file, project root
-  local bal bf line; bal="$(cutlist_balance "$2")" || return 2
+# The report of a save (question 1916 a): the cut's list and its balance, at the time of the save; the fields of its
+# self-check (ww3d/playbook#750, decision 5: check, oldestOpenAt, ownOpen) come as a JSON file.
+cut_save() { # session, list (view), cuts file, project root [, self-check fields file]
+  local bal bf line ex='{}'; bal="$(cutlist_balance "$2")" || return 2
+  [ ! -s "${5:-}" ] || ex="$(tr -d '\r' < "$5")"
   cut_facts "$4" "$1"; cut_now
   bf="$(cut_jsonfile "$bal")" || return 2
   line="$(jq -n -c --arg now "$cut_ts" --arg ver "${cut_version:-}" --arg repo "${cut_repo:-}" --arg s "$1" \
-    --arg kind "${cut_kind:-unknown}" --arg place "${cut_place:-local}" --slurpfile balf "$bf" '$balf[0] as $bal | '"$cut_v2_jq"'
+    --arg kind "${cut_kind:-unknown}" --arg place "${cut_place:-local}" --slurpfile balf "$bf" --argjson ex "$ex" '$balf[0] as $bal | '"$cut_v2_jq"'
     {at: $now, playbookVersion: (if $ver == "" then null else $ver end), repo: (if $repo == "" then null else $repo end),
-     session: $s, kind: $kind, place: $place, cut: "save", hook: "ran", done: true, alarm: [], notChecked: []} | cut_v2($bal)' | tr -d '\r')"
+     session: $s, kind: $kind, place: $place, cut: "save", hook: "ran", done: true, alarm: [], notChecked: []} | cut_v2($bal) + $ex' | tr -d '\r')"
   rm -f "$bf"
-  cut_append "$3" "$line"
+  cut_append_one "$3" "$line" || return 2
   # The send budget counts from here: the save ran before it.
   cut_t0="${EPOCHREALTIME/[.,]/}"; cut_send "$3"
 }
@@ -435,6 +437,10 @@ cut_report() { # mode (done|undone|scan), transcript, session, state file, cuts 
   command -v jq >/dev/null 2>&1 || return 2
   # The turn end wrote this marker's line already: it stays only to hold the start of the next save.
   ! { [ -f "$marker" ] && [ "$(cut_marker_get "$marker" reported)" = 1 ]; } || marker=""
+  # A marker there that cannot be read fails the report: no line without it, and the caller keeps it
+  # (ww3d/playbook#764).
+  [ "$mode" = scan ] || [ -z "$marker" ] || [ ! -e "$marker" ] || { : < "$marker"; } 2>/dev/null \
+    || { echo "cannot read $marker" >&2; return 2; }
   cut_now; [ "$mode" != "done" ] || { free="$cut_ts"; d=true; }
   if [ "$mode" != scan ] && [ -r "$marker" ]; then
     inc="$(cut_incomplete "$marker")"
@@ -447,8 +453,9 @@ cut_report() { # mode (done|undone|scan), transcript, session, state file, cuts 
   fi
   if [ -z "$tx" ] || [ ! -r "$tx" ]; then
     if [ "$mode" != scan ] && [ -r "$marker" ]; then
-      if [[ $(cut_marker_get "$marker" cut) =~ ^(switch|clear)$ ]]; then cut_append "$cuts" "$(cut_switch "$marker" "" "$session" "$d" "$free")"
-      else cut_append "$cuts" "$(cut_unreadable "$session" "$d" "$inc" | jq -c --argjson ids "$ids" '. + $ids' | tr -d '\r')"; fi
+      if [[ $(cut_marker_get "$marker" cut) =~ ^(switch|clear)$ ]]; then cut_append_one "$cuts" "$(cut_switch "$marker" "" "$session" "$d" "$free")"
+      else cut_append_one "$cuts" "$(cut_unreadable "$session" "$d" "$inc" | jq -c --argjson ids "$ids" '. + $ids' | tr -d '\r')"
+      fi || return 2
     fi
     cut_send "$cuts"
     return 0
@@ -465,7 +472,7 @@ cut_report() { # mode (done|undone|scan), transcript, session, state file, cuts 
     if [[ $c =~ ^[0-9]+$ ]]; then s=$n; for k in "${!cut_bl[@]}"; do [ "${cut_bl[$k]}" -le "$c" ] || { s=$k; break; }; done; fi
   fi
   if [ "$mode" != scan ] && [ -r "$marker" ] && [[ $(cut_marker_get "$marker" cut) =~ ^(switch|clear)$ ]]; then
-    cut_append "$cuts" "$(cut_switch "$marker" "$tx" "$session" "$d" "$free")"
+    cut_append_one "$cuts" "$(cut_switch "$marker" "$tx" "$session" "$d" "$free")" || return 2
   elif [ "$mode" != scan ] && [ -r "$marker" ]; then
     # The marker's boundary: the first main one not reported yet, after its line count `from` (20 lines of slack)
     # and not older than the marker. The hook runs before the harness writes and stamps the boundary (held by the
@@ -481,11 +488,19 @@ cut_report() { # mode (done|undone|scan), transcript, session, state file, cuts 
       local rf h=0 boxes=null bal=null needs
       rf="$(cut_marker_get "$marker" restore)"; h="$(cut_marker_get "$marker" stopHolds)"; [[ $h =~ ^[0-9]+$ ]] || h=0
       needs="$(cut_needs "$marker" "${cut_bt[$mi]}" "$session")"
-      nc='[]'; if [ -n "$rf" ] && [ -r "$rf" ]; then boxes="$(cut_boxes "$rf")"; bal="$(cut_balance "$rf")"; else nc='["restore"]'; fi
+      nc='[]'; if [ -n "$rf" ] && [ -r "$rf" ]; then { boxes="$(cut_boxes "$rf")" && bal="$(cut_balance "$rf")"; } || return 2; else nc='["restore"]'; fi
       mk="{\"free\":\"$free\",\"done\":$d,\"boxes\":$boxes,\"bal\":$bal,\"holds\":$h,\"needs\":$needs,\"nc\":$nc,\"incomplete\":$inc,\"ids\":$ids}"
     else
-      cut_append "$cuts" "$(cut_unreadable "$session" "$d" "$inc" \
-        | jq -c --argjson ids "$ids" '.alarm -= ["transcript-unreadable"] | .notChecked = ["boundary"] | . + $ids' | tr -d '\r')"
+      # Without its boundary the line still carries the balance of the cut's list (check, restoreBytes, oldestOpenAt).
+      # The balance through a file, as above: the keys of a long history outgrow the command line (ww3d/playbook#764).
+      local rfb balb=null bfb arc; rfb="$(cut_marker_get "$marker" restore)"
+      [ -z "$rfb" ] || [ ! -r "$rfb" ] || balb="$(cut_balance "$rfb")" || return 2
+      bfb="$(cut_jsonfile "${balb:-null}")" || return 2
+      cut_append_one "$cuts" "$(cut_unreadable "$session" "$d" "$inc" \
+        | jq -c --argjson ids "$ids" --slurpfile bal "$bfb" '.alarm -= ["transcript-unreadable"] | .notChecked = ["boundary"]
+          | . + $ids + ($bal[0] // {} | with_entries(select(.key | IN("check", "restoreBytes", "oldestOpenAt", "ownOpen", "expired"))))' \
+        | tr -d '\r')"; arc=$?
+      rm -f "$bfb"; [ "$arc" -eq 0 ] || return 2
     fi
   fi
   start=$s; [ "$mi" -lt 0 ] || [ "$mi" -ge "$start" ] || start=$mi
@@ -509,7 +524,7 @@ cut_report() { # mode (done|undone|scan), transcript, session, state file, cuts 
       --arg place "${cut_place:-local}" --arg now "$cut_ts" "\$mkf[0] as \$mk | $cut_scan_jq" "$part" | tr -d '\r')" \
       || { rm -f "$part" "$part.mk"; trap - EXIT TERM INT; return 2; }
     rm -f "$part" "$part.mk"; trap - EXIT TERM INT
-    cut_append "$cuts" "$out"
+    cut_append "$cuts" "$out" || return 2
     if [ "${cut_bu[$((n - 1))]}" != "$u" ]; then
       local cur='{}'; [ ! -r "$state" ] || cur="$(< "$state")"
       if jq -c --arg u "${cut_bu[$((n - 1))]}" --argjson l "${cut_bl[$((n - 1))]}" \

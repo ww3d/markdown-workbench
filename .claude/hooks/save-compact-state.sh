@@ -114,7 +114,8 @@ rm -f "${gate_dir}/${session}-remind-sent" "${gate_dir}/${session}-remind-mark" 
 
 # The instruction for the summary (ww3d/playbook#487, #727): stdout of a PreCompact hook with exit 0 is added to the
 # summary's instructions, up to 10,000 characters a hook. It names the last save (session-state.sh save) and every
-# open box of the session's newest list of a cut, of any kind, by its key and the first 80 characters of its text.
+# open entry with a duty by its key and the first 80 characters of its text, newest first, and the number of own
+# sentences.
 state_json="$root/.agent/state/$session.json"; state_list="$root/.agent/state/$session-save.md"
 check="keine Sicherung (session-state.sh save) in dieser Session"
 if [ -r "$state_json" ]; then
@@ -127,16 +128,21 @@ cut_view=""
 if command -v jq >/dev/null 2>&1 && . "${BASH_SOURCE[0]%/*}/lib/ticks.sh" 2>/dev/null; then
   cut_view="$(CLAUDE_PROJECT_DIR="$root" cutlist_latest "$session")"
 fi
-say="Anweisung fuer die Zusammenfassung: Behalte woertlich jede offene Frage an den Menschen und jede eigene Zusage, die noch an keinem Traeger steht (die offenen Kaesten unten). Nenne die Check-Zeile der letzten Sicherung: $check. Nenne den aktuellen Schritt. Nenne den Aufruf fuer das naechste SICHERN woertlich: bash .claude/hooks/session-state.sh save --transcript '$transcript' --session $session. Dateien: Zustand $state_json, Arbeitsliste $state_list${cut_view:+, Liste des letzten Schnitts $cut_view}."
+say="Anweisung fuer die Zusammenfassung: Behalte woertlich jede offene Frage an den Menschen und jeden offenen Eintrag ohne Traeger (die offenen Kaesten unten); eigene Saetze tragen keine Pflicht und stehen dort nur als Zahl. Nenne die Check-Zeile der letzten Sicherung: $check. Nenne den aktuellen Schritt. Nenne den Aufruf fuer das naechste SICHERN woertlich: bash .claude/hooks/session-state.sh save --transcript '$transcript' --session $session. Dateien: Zustand $state_json, Arbeitsliste $state_list${cut_view:+, Liste des letzten Schnitts $cut_view}."
 if [ -n "$cut_view" ]; then
+  # The entries with a duty, each key once, newest first, as ticks.sh count and pending read them; own sentences as
+  # their number only (ww3d/playbook#750, decision 4).
+  ledger="$(CLAUDE_PROJECT_DIR="$root" ticks_ledger "$session" 2>/dev/null)" || ledger='{}'
   left=0
   while IFS= read -r line; do
     [ -n "$line" ] || continue
     if [ "$left" -gt 0 ] || [ $((${#say} + ${#line} + 60)) -ge 9800 ]; then left=$((left + 1)); continue; fi
     say="$say"$'\n'"$line"
-  done <<< "$(jq -r "$ticks_state_jq"' with_state | .boxes[] | select(.state == "open")
-    | "- \(.key) \((.core // .title) | gsub("[\t\r\n]"; " ") | .[0:80])"' "$(ticks_side "$cut_view")" 2>/dev/null | tr -d '\r')"
-  [ "$left" -eq 0 ] || say="$say"$'\n'"(weitere $left offene Kaesten in $cut_view)"
+  done <<< "$(jq -r '[.[] | select(.state == "open" and (.own | not))] | sort_by((.at // ""), (.id | ltrimstr("K") | tonumber? // 0))
+    | reverse[] | "- \(.key) \(.text | .[0:80])"' <<< "$ledger" 2>/dev/null | tr -d '\r')"
+  [ "$left" -eq 0 ] || say="$say"$'\n'"(weitere $left offene Kaesten: bash .claude/hooks/ticks.sh pending)"
+  own="$(jq '[.[] | select(.state == "open" and .own)] | length' <<< "$ledger" 2>/dev/null | tr -d '\r')"
+  [ "${own:-0}" = 0 ] || say="$say"$'\n'"($own eigene Saetze offen, ohne Pflicht: bash .claude/hooks/ticks.sh pending --own)"
 fi
 printf '%s\n' "$say" | mask
 # The last step, after the instruction is out: restore-compact-state.sh misses this line where the hook broke off
