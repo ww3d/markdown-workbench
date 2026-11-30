@@ -62,10 +62,14 @@ own s1
 out="$(sr_run s1)"; rc=$?; f="$proj/.agent/state/s1-restore.md"
 expect 'restore: exit 0 where the file is written' 0 "$rc"
 present_file 'restore: the successor has its restore file' "$f"
-expect 'restore: the eight sections in their order' \
-  "Step and todos|Rule files to reread|History without a carrier|Carriers changed since checked|The maintainer's sentences since the cursor|Messages of other sessions since the cursor|Helper results since the cursor|Tool additions" \
+expect 'restore: the read file has its five sections in their order' \
+  "Step and todos|Rule files to reread|The maintainer's sentences since the cursor|Open entries|Reference" \
   "$(sed -n 's/^## //p' "$f" | paste -sd '|')"
-hist="$(cs_sect 'History without a carrier' "$f")"
+expect 'restore: the whole stand beside it has the eight sections in their order' \
+  "Step and todos|Rule files to reread|History without a carrier|Carriers changed since checked|The maintainer's sentences since the cursor|Messages of other sessions since the cursor|Helper results since the cursor|Tool additions" \
+  "$(sed -n 's/^## //p' "${f%.md}-all.md" | paste -sd '|')"
+v1="$(sed -n 's/^List of this cut: \(.*\) - close its boxes there.*$/\1/p' "$f" | tr -d '\r')"
+hist="$(cs_sect 'History without a carrier' "${f%.md}-all.md")"
 check_contains "history: the predecessor's uncarried sentence after its save is an open box" \
   '- [ ] L6 2026-11-12T1006Z human: Und vergiss den Kormoranflug-Bericht nicht.' "$hist"
 check_not_contains 'history: what the carrier holds is no box' 'Seidenreiher' "$hist"
@@ -74,15 +78,17 @@ check_contains 'verbatim: the sentence of the maintainer after the cursor' 'Korm
   "$(cs_sect "The maintainer's sentences since the cursor" "$f")"
 check_not_contains 'verbatim: a sentence before the cursor is not there' 'Seidenreiher' \
   "$(cs_sect "The maintainer's sentences since the cursor" "$f")"
-check_contains 'verbatim: the message names its sender' '### L7 2026-11-12T1007Z ctrl-x' "$(cs_sect 'Messages of other sessions since the cursor' "$f")"
-check_contains 'verbatim: the helper result' 'Sturmtaucher' "$(cs_sect 'Helper results since the cursor' "$f")"
-cc="$(cs_sect 'Carriers changed since checked' "$f")"
+check_contains 'verbatim: the message names its sender' '### L7 2026-11-12T1007Z ctrl-x' "$(cs_sect 'Messages of other sessions since the cursor' "${f%.md}-all.md")"
+check_contains 'verbatim: the helper result' 'Sturmtaucher' "$(cs_sect 'Helper results since the cursor' "${f%.md}-all.md")"
+cc="$(cs_sect 'Carriers changed since checked' "${f%.md}-all.md")"
 check_contains 'changed: since the check line of the predecessor' 'Since 2026-11-12T1003Z (checkedAt 2026-11-12T10:03:00Z)' "$cc"
 check_line "changed: another hand's change is a box, the predecessor's own hand-back write is none" \
   '- [ ] ww3d/demo#9 changed since 2026-11-12T10:03:00Z: Export Seidenreiher (changes at 2026-11-12T10:30:00Z)' "$cc"
 check_contains 'posts: without the session tool not checked' 'open posts: not checked' "$hist"
 check_contains 'step: from the predecessor' 'Step: ' "$(cs_sect 'Step and todos' "$f")"
-check_contains 'output: names the file and its open boxes' 'open boxes)' "$out"
+check_contains 'output: names the file, its bytes and its open entries' 'bytes, at most 10,000; 5 open entries)' "$out"
+check_line 'open entries: the uncarried sentence stands as a line in the read file' \
+  '- K1 human 2026-11-12T1006Z Und vergiss den Kormoranflug-Bericht nicht.' "$(cs_sect 'Open entries' "$f")"
 
 # The lock: both needs, no line count (no boundary follows a switch, so no net drops it); held until both are read.
 lock="$cs_gate/s1-compact-lock"
@@ -103,7 +109,7 @@ o_held="$(stop_in "$fix/sr-own-s1.jsonl" false s1 | TMPDIR="$cs_tmp" CLAUDE_PROJ
 check_contains 'turn end: warns while a box is open' 'offene Punkte in ' "$o_held"
 check_not_contains 'turn end: nothing holds it' '"decision"' "$o_held"
 check_line 'turn end: the warning is counted in the marker' 'stopHolds=1' "$(cat "$mk" 2>/dev/null)"
-sed -i -E 's/^- \[ \] (K[0-9]+ .*)$/- [x] \1 -> ww3d\/demo#9/' "$f"
+sed -i -E 's/^- \[ \] (K[0-9]+ .*)$/- [x] \1 -> ww3d\/demo#9/' "$v1"
 rm -f "$cs_gate/s1-ticks-warned" # a tick by hand changes no count; a fresh memory shows it still counts as open
 out="$(stop_in "$fix/sr-own-s1.jsonl" false s1 | TMPDIR="$cs_tmp" CLAUDE_PROJECT_DIR="$proj" bash "$stop" 2>&1)"
 check_contains 'turn end: a tick set by hand settles nothing, it warns' 'offene Punkte in ' "$out"
@@ -112,7 +118,7 @@ while read -r id; do
   ticks_tx_call "toolu_sr_$id" "$fix/sr-tool.jsonl"
   (TMPDIR="$cs_tmp" CLAUDE_PROJECT_DIR="$proj" TICKS_TRANSCRIPT="$fix/sr-tool.jsonl" \
     bash "$hooks/ticks.sh" close "$id" ungeprueft 'im Test geschlossen' --list "$f" > /dev/null 2>&1)
-done < <(grep -oE '^- \[.\] K[0-9]+' "$f" | grep -oE 'K[0-9]+')
+done < <(grep -oE '^- \[.\] K[0-9]+' "$v1" | grep -oE 'K[0-9]+')
 out="$(stop_in "$fix/sr-own-s1.jsonl" false s1 | TMPDIR="$cs_tmp" CLAUDE_PROJECT_DIR="$proj" bash "$stop" 2>&1)"
 expect 'turn end: passes once read and settled' '' "$out"
 absent_file 'report: the marker is dropped after the line' "$mk"
@@ -126,7 +132,7 @@ expect 'report: every unchecked box passed on, each turn end with open boxes cou
 # --- the session tool names the predecessor's open posts: each a box ---
 own s2
 out="$(sr_run s2 PLAYBOOK_CARRIER_TEXT_CMD="bash $posts_cmd")"; rc=$?; f="$proj/.agent/state/s2-restore.md"
-hist="$(cs_sect 'History without a carrier' "$f")"
+hist="$(cs_sect 'History without a carrier' "${f%.md}-all.md")"
 check_line 'posts: an open answer of the predecessor is a box' '- [ ] post: Antwort an ctrl-x zu #12 steht aus (sr-pred-1)' "$hist"
 check_line 'posts: an open order is a box' '- [ ] post: Auftrag: Welle nach dem Release' "$hist"
 
@@ -136,7 +142,7 @@ env PATH="$forge_bin:$PATH" SS_FORGE="$forge" TMPDIR="$cs_tmp" CLAUDE_PROJECT_DI
   PLAYBOOK_CARRIER_TEXT_CMD="bash $posts_cmd" "$BASH" "$ss" restore --from ww3d/demo#9 --predecessor ctrl-alt-7 \
   --session s2p --transcript "$fix/sr-own-s2p.jsonl" >/dev/null 2>&1
 check_line 'posts: --predecessor is the name the tool is asked about' \
-  '- [ ] post: Antwort an ctrl-x zu #12 steht aus (ctrl-alt-7)' "$(cs_sect 'History without a carrier' "$proj/.agent/state/s2p-restore.md")"
+  '- [ ] post: Antwort an ctrl-x zu #12 steht aus (ctrl-alt-7)' "$(cs_sect 'History without a carrier' "$proj/.agent/state/s2p-restore-all.md")"
 
 # A failing session tool: its error text is no box, only "not checked" stands.
 fail_cmd="$fix/sr-posts-fail.sh"
@@ -144,7 +150,7 @@ fail_cmd="$fix/sr-posts-fail.sh"
 printf '%s\n' 'case "$1" in posts) echo "rc: unknown verb posts" >&2; exit 3 ;; esac' > "$fail_cmd"
 own s2f
 out="$(sr_run s2f PLAYBOOK_CARRIER_TEXT_CMD="bash $fail_cmd")"; f="$proj/.agent/state/s2f-restore.md"
-hist="$(cs_sect 'History without a carrier' "$f")"
+hist="$(cs_sect 'History without a carrier' "${f%.md}-all.md")"
 check_not_contains 'posts: a failed call makes no box of its error text' 'post: rc: unknown verb' "$hist"
 check_contains 'posts: a failed call stands as not checked' 'open posts: not checked (PLAYBOOK_CARRIER_TEXT_CMD posts failed, exit 3)' "$hist"
 
@@ -153,18 +159,18 @@ hand_back 'checked: 2026-11-12T1003Z · cursor: /home/user/.claude/projects/-hom
 own s3
 out="$(sr_run s3)"; rc=$?; f="$proj/.agent/state/s3-restore.md"
 expect 'web: exit 0, the file names what it could not read' 0 "$rc"
-hist="$(cs_sect 'History without a carrier' "$f")"
+hist="$(cs_sect 'History without a carrier' "${f%.md}-all.md")"
 check_contains 'web: the history says the transcript is not on this machine' 'is not on this machine' "$hist"
-check_contains 'web: the changed carriers stand all the same' '- [ ] ww3d/demo#9 changed since' "$(cs_sect 'Carriers changed since checked' "$f")"
+check_contains 'web: the changed carriers stand all the same' '- [ ] ww3d/demo#9 changed since' "$(cs_sect 'Carriers changed since checked' "${f%.md}-all.md")"
 for h in "The maintainer's sentences since the cursor" 'Messages of other sessions since the cursor' 'Helper results since the cursor'; do
-  check_contains "web: '$h' says not readable" '_not readable: ' "$(cs_sect "$h" "$f")"
+  check_contains "web: '$h' says not readable" '_not readable: ' "$(cs_sect "$h" "${f%.md}-all.md")"
 done
 check_line 'web: the marker says the history was not read' 'history=unreadable' "$(cat "$cs_gate/s3-cut-pending" 2>/dev/null)"
 # The same id under this machine's projects folder is found there.
 cp "$pt" "$cfg/projects/p/web-77.jsonl"
 own s3b
 out="$(sr_run s3b)"; rc=$?; f="$proj/.agent/state/s3b-restore.md"
-check_not_contains 'web: the id under the projects folder is read instead' 'is not on this machine' "$(cs_sect 'History without a carrier' "$f")"
+check_not_contains 'web: the id under the projects folder is read instead' 'is not on this machine' "$(cs_sect 'History without a carrier' "${f%.md}-all.md")"
 
 # --- no check line: the predecessor did not save; the report carries not-saved ---
 body ww3d_demo_9 '## Hand-back
@@ -172,9 +178,17 @@ body ww3d_demo_9 '## Hand-back
 Rotation ready: ctrl-demo-4'
 own s4
 out="$(sr_run s4)"; rc=$?; f="$proj/.agent/state/s4-restore.md"
-check_contains 'unsaved: the history names the missing check line' 'no check line at ww3d/demo#9' "$(cs_sect 'History without a carrier' "$f")"
+check_contains 'unsaved: the history names the missing check line' 'no check line at ww3d/demo#9' "$(cs_sect 'History without a carrier' "${f%.md}-all.md")"
 check_line 'unsaved: the marker says not saved' 'saved=false' "$(cat "$cs_gate/s4-cut-pending" 2>/dev/null)"
 lk_read s4 "$f" '' "$proj"; lk_read s4 "$proj/.agents/rules/chat.md" '' "$proj"
+# The predecessor's lists were not read, so they stand as an open entry; settled with the tool, the turn end reports.
+v4="$(sed -n 's/^List of this cut: \(.*\) - close its boxes there.*$/\1/p' "$f" | tr -d '\r')"
+check_contains 'unsaved: the lists not read are an open entry of the read file' 'predecessor lists not readable' "$(cs_sect 'Open entries' "$f")"
+while read -r id; do
+  ticks_tx_call "toolu_sr4_$id" "$fix/sr-tool4.jsonl"
+  (TMPDIR="$cs_tmp" CLAUDE_PROJECT_DIR="$proj" TICKS_TRANSCRIPT="$fix/sr-tool4.jsonl" \
+    bash "$hooks/ticks.sh" close "$id" ungeprueft 'im Test geschlossen' --list "$f" > /dev/null 2>&1)
+done < <(grep -oE '^- \[.\] K[0-9]+' "$v4" | grep -oE 'K[0-9]+')
 stop_in "$fix/sr-own-s4.jsonl" false s4 | TMPDIR="$cs_tmp" CLAUDE_PROJECT_DIR="$proj" bash "$stop" >/dev/null 2>&1
 l="$(jq -c 'select(.session == "s4")' "$proj/.agent/state/cuts.jsonl" 2>/dev/null | tr -d '\r')"
 expect 'unsaved: the line carries the alarm not-saved' '["not-saved"]' "$(jq -c '.alarm' <<< "$l" | tr -d '\r')"
@@ -207,10 +221,12 @@ hand_back "checked: 2026-11-12T1003Z · cursor: $pt7 L3 00000003-aaaa-4bbb-8ccc-
 own s7
 sr_run s7 > /dev/null; f="$proj/.agent/state/s7-restore.md"
 v7="$(sed -n 's/^List of this cut: \(.*\) - close its boxes there.*$/\1/p' "$f" | tr -d '\r')"
-check_not_contains "predecessor's list: read from the clone its transcript names" 'was not read' "$(cat "$f")"
+check_not_contains "predecessor's list: read from the clone its transcript names" 'was not read' "$(cat "${f%.md}-all.md")"
+check_not_contains "  so no open entry says its lists were not readable" 'predecessor lists not readable' "$(cat "$f")"
 check_contains "predecessor's list: its open box comes along" 'Kranichbericht offen (weitergereicht, 1x)' "$(cat "$v7" 2>/dev/null)"
-expect "predecessor's history: the key carries its session and the answer" 'sr-pred-7: Mache ich.' \
-  "$(jq -r '.boxes[] | select(.kind == "human") | "\(.key | split(":")[0]): \(.answer)"' "${v7%.md}.json" 2>/dev/null | tr -d '\r')"
+expect "predecessor's history: the key is the entry's uuid, kind and number, the answer comes along" \
+  '00000004-aaaa-4bbb-8ccc-dddddddddddd:human:0: Mache ich.' \
+  "$(jq -r '.boxes[] | select(.kind == "human") | "\(.key): \(.answer)"' "${v7%.md}.json" 2>/dev/null | tr -d '\r')"
 
 # --- what the predecessor's saves with open boxes reported is not counted again (ww3d/playbook#727) ---
 pt8="$fix/sr-pred-8.jsonl"; fresh

@@ -52,6 +52,14 @@ out="$(cd "$g/proj" && PATH="$csnojq" TMPDIR="$g/tmp" CLAUDE_PROJECT_DIR="$g/pro
 expect 'lock: --none without jq fails, exit 2' 2 "$rc"
 absent_file 'lock: --none without jq lifts it all the same' "$gate/c4-restore-owed"
 expect 'lock: after it a call passes' PASS "$(locked c4 Bash '{"command":"ls"}')"
+# A temp folder without the gate folder yet (cleaned, the session's first step): the restore leaves its -restored all
+# the same, so a later /controller-mode owes nothing (ww3d/playbook#764).
+for w in "c5 --none Erststart" "c6 --from o/r#1"; do
+  read -r s how arg <<< "$w"; rm -rf "$g/tmp-$s"; mkdir -p "$g/tmp-$s"
+  (cd "$g/proj" && PATH="$g/bin:$PATH" TMPDIR="$g/tmp-$s" CLAUDE_PROJECT_DIR="$g/proj" CLAUDE_CODE_SESSION_ID="$s" \
+    PLAYBOOK_CARRIER_TEXT_CMD="bash $g/channel.sh" "$BASH" "$hooks/session-state.sh" restore "$how" "$arg" > /dev/null 2>&1)
+  present_file "lock: restore $how without a gate folder leaves -restored" "$g/tmp-$s/claude-rule-gate/$s-restored"
+done
 cut="$(grep '"session":"c2"' "$g/proj/.agent/state/cuts.jsonl" 2>/dev/null | tail -n 1)"
 expect 'lock: --none stands in cuts.jsonl with its reason' 'no-predecessor|Erststart, der Sitz ist neu' \
   "$(printf '%s' "$cut" | jq -r '"\(.cut)|\(.reason)"' 2>/dev/null)"
@@ -64,7 +72,7 @@ mkdir -p "$cs_proj/.agent/state"
 fresh; { human 'Weiter.'; boundary; summary "Zusammenfassung. Check-Zeile: $cl. Schritt: Bau."; } > "$g/k-ok.jsonl"
 fresh; { human 'Weiter.'; boundary; summary 'Zusammenfassung ohne die Zeile.'; } > "$g/k-miss.jsonl"
 fresh; { human 'Weiter.'; boundary; } > "$g/k-none.jsonl"
-hist() { cs_sect 'History without a carrier' "$(cs_rfile "$1")"; }
+hist() { cs_sect 'History without a carrier' "$(cs_afile "$1")"; }
 st k1; cs_restore k1 "$g/k-ok.jsonl" > /dev/null 2>&1
 check_contains 'compaction: no marker instructed=1 is a box' '- [ ] compaction instruction did not arrive (save-compact-state.sh did not finish' "$(hist k1)"
 st k2; printf 'lines=3\ninstructed=1\n' > "$cs_gate/k2-compact-rules"; cs_restore k2 "$g/k-miss.jsonl" > /dev/null 2>&1

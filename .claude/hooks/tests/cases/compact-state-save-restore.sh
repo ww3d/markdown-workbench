@@ -48,15 +48,18 @@ expect 'save, no folder to write to: rc 0, no output' '0:' "$rc:$out"
 # --- restore without a save state: from line 1, eight sections, the hint, the lock ---
 out="$(cs_restore cs1 "$fix/compact-state.jsonl" 2>&1)"; rc=$?
 expect 'restore: rc 0' 0 "$rc"
-f="$(cs_rfile cs1)"; body="$(cat "$f" 2>/dev/null)"
+f="$(cs_rfile cs1)"; fa="$(cs_afile cs1)"; body="$(cat "$fa" 2>/dev/null)"
 ctx="$(printf '%s' "$out" | jq -r '.hookSpecificOutput.additionalContext' 2>/dev/null)"
 msg="$(printf '%s' "$out" | jq -r '.systemMessage' 2>/dev/null)"
-expect 'restore: eight sections in their order' "$cs_eight" "$(cs_heads "$f")"
-n="$(wc -l < "$f" | tr -d ' ')"; k="$(grep -c '^- \[ \]' "$f")"
-check_contains 'restore: the visible line names file, lines and open boxes' "Restore written: " "$msg"
-check_contains 'restore: the visible line counts lines and open boxes' "($n lines, $k open boxes)" "$msg"
+expect 'restore: the read file has its five sections in their order' "$cs_five" "$(cs_heads "$f")"
+expect 'restore: the whole stand has the eight sections in their order' "$cs_eight" "$(cs_heads "$fa")"
+n="$(wc -c < "$f" | tr -d ' ')"; k="$(cs_count cs1)"
+check_contains 'restore: the visible line names file, bytes and open entries' "Restore written: " "$msg"
+check_contains 'restore: the visible line counts bytes and open entries (ticks.sh count)' "($n bytes, $k open entries)" "$msg"
 check_contains 'restore: the hint says to read the file in full' 'in full with the Read tool' "$ctx"
-check_contains 'restore: the hint says how to read a file too large for one read' 'in parts with offset and limit' "$ctx"
+check_contains 'restore: the hint names the bytes and their limit' "($n bytes, at most 10,000; $k open entries)" "$ctx"
+check_not_contains 'restore: the hint names no read parts' 'in parts' "$ctx"
+check_contains 'restore: the hint names the whole stand beside it' 'cs1-restore-all.md' "$ctx"
 check_contains 'restore: the hint names the file under .agent/state' 'cs1-restore.md' "$ctx"
 check_not_contains 'restore: nothing blocks' '"decision"' "$out"
 check_not_contains 'restore: no carriage return in the output' $'\r' "$out"
@@ -76,13 +79,17 @@ check_contains 'restore: without carriers every candidate is a box' 'No carrier 
 check_contains 'restore: without checkedAt the carriers are not checked' 'Not checked: no save with exit 0 in this session (no checkedAt).' "$body"
 check_line 'restore: without the variable the further channel is not checked' 'further channel: not checked' "$body"
 check_line 'restore: without the variable the tool additions are not checked' 'tool additions: not checked' "$body"
-check_line "restore: the maintainer's sentence whole" 'Bitte pruefe Zebrafant und Quokkabaum genau.' \
+check_line "restore: the maintainer's sentence whole" '> Bitte pruefe Zebrafant und Quokkabaum genau.' \
   "$(cs_sect "The maintainer's sentences since the cursor" "$f")"
+check_line "restore: the maintainer's sentence whole in the whole stand" '> Bitte pruefe Zebrafant und Quokkabaum genau.' \
+  "$(cs_sect "The maintainer's sentences since the cursor" "$fa")"
 check_not_contains 'restore: no section for own answers' '## Own' "$body"
 check_not_contains 'restore: no section for the start order' 'Start order' "$body"
-check_not_contains 'restore: a ghp_ token is masked in the file' 'ghp_ABCDEF' "$body"
-check_not_contains 'restore: an sk-ant- token is masked in the file' 'sk-ant-api03-abc' "$body"
-check_contains 'restore: the mask is visible' 'ghp_[masked]' "$body"
+for x in "$f" "$fa"; do
+  check_not_contains "restore: a ghp_ token is masked in ${x##*/}" 'ghp_ABCDEF' "$(cat "$x" 2>/dev/null)"
+  check_not_contains "restore: an sk-ant- token is masked in ${x##*/}" 'sk-ant-api03-abc' "$(cat "$x" 2>/dev/null)"
+  check_contains "restore: the mask is visible in ${x##*/}" 'ghp_[masked]' "$(cat "$x" 2>/dev/null)"
+done
 
 # Todos from TaskCreate/TaskUpdate; a deleted task is left out.
 cs_restore cs3 "$fix/compact-state-tasks.jsonl" >/dev/null 2>&1
@@ -113,7 +120,7 @@ cs_restore cs46 "$fix/cs-notext.jsonl" >/dev/null 2>&1
 check_line 'step: without an own text none is found' 'Step: none found' "$(cs_sect 'Step and todos' "$(cs_rfile cs46)")"
 # The edges: a slash command after the skill call is the skill line; meta and sidechain lines are no input.
 cs_restore cs17 "$fix/compact-state-edges.jsonl" >/dev/null 2>&1
-f="$(cs_rfile cs17)"; body="$(cat "$f" 2>/dev/null)"
+f="$(cs_afile cs17)"; body="$(cat "$f" "$(cs_rfile cs17)" 2>/dev/null)"
 check_line 'edges: a slash command after the skill call is the skill line' 'Skill: /review org/repo#3' "$(cs_sect 'Step and todos' "$f")"
 check_not_contains 'edges: a meta line is no input' 'Lemurlicht' "$body"
 check_not_contains 'edges: a sidechain input is left out' 'Marderhund' "$body"

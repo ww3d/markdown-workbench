@@ -17,6 +17,22 @@ check_contains 'without jq: the hint says so' 'jq is missing' "$out"
 expect 'without jq: still eight sections' "$cs_eight" "$(cs_heads "$f")"
 check_line 'without jq: the saved rule list' '- .agents/rules/pr.md' "$(cat "$f" 2>/dev/null)"
 present_file 'without jq: the lock stands' "$cs_gate/cs35-compact-lock"
+# A marker or lock that cannot be written is said, to the session and to the maintainer (ww3d/playbook#764).
+mkdir -p "$cs_gate/cs36-cut-pending" "$cs_gate/cs36-compact-lock"
+out="$(cs_restore cs36 "$fix/compact-state.jsonl" 2>&1)"; rc=$?
+msg="$(printf '%s' "$out" | grep '^{' | jq -r .systemMessage | tr -d '\r')"
+rm -rf "$cs_gate/cs36-cut-pending" "$cs_gate/cs36-compact-lock"
+expect 'marker and lock not writable: rc 0' 0 "$rc"
+check_contains '  the message names the marker' 'not written: ' "$msg"
+check_contains '  by its name' cs36-cut-pending "$msg"
+expect '  once, though two writes failed' 1 "$(printf '%s' "$msg" | grep -o cs36-cut-pending | grep -c .)"
+check_contains '  and the lock' cs36-compact-lock "$msg"
+# The mark of the entries read that cannot be moved on is said too: the next restore counts them again.
+mkdir -p "$cs_proj/.agent/state/ticks/cs38/unexamined.json.tmp"
+out="$(cs_restore cs38 "$fix/compact-state.jsonl" 2>&1)"; rc=$?
+rm -rf "$cs_proj/.agent/state/ticks/cs38/unexamined.json.tmp"
+expect 'the mark not moved on: rc 0' 0 "$rc"
+check_contains '  the message names it' 'not written: the mark of the entries read' "$out"
 out="$(cs_restore cs6 "$fix/no-such-transcript.jsonl" 2>&1)"; rc=$?
 expect 'missing transcript: rc 0' 0 "$rc"
 check_contains 'missing transcript: the hint says so' 'the transcript was not found' "$out"
@@ -53,7 +69,7 @@ if command -v cygpath >/dev/null 2>&1; then
   js "$(cygpath -w "$fix/compact-state.jsonl")"
   out="$(printf '{"session_id":"cs13","transcript_path":%s,"source":"compact"}\n' "$REPLY" \
     | TMPDIR="$cs_tmp" CLAUDE_PROJECT_DIR="$cs_proj" bash "$restore_cs" 2>/dev/null)"
-  check_line 'windows: a backslash transcript path is read' 'Bitte pruefe Zebrafant und Quokkabaum genau.' "$(cat "$(cs_rfile cs13)" 2>/dev/null)"
+  check_line 'windows: a backslash transcript path is read' '> Bitte pruefe Zebrafant und Quokkabaum genau.' "$(cat "$(cs_rfile cs13)" 2>/dev/null)"
   check_contains 'windows: the hint names the file in Windows form' "$(cygpath -w "$(cs_rfile cs13)")" \
     "$(printf '%s' "$out" | jq -r '.hookSpecificOutput.additionalContext' 2>/dev/null)"
   if printf '%s' "$out" | jq -e . >/dev/null 2>&1; then ok 'windows: the output is valid JSON' valid
@@ -76,12 +92,14 @@ for t in "${cs_tokens[@]}"; do : > "$cs_gate/cs14-read-main-local-$t"; done
 cs_save cs14 "$cs_tf" >/dev/null 2>&1
 saved="$(cat "$cs_gate/cs14-compact-rules" 2>/dev/null)"
 cs_restore cs14 "$cs_tf" >/dev/null 2>&1
-body="$(cat "$(cs_rfile cs14)" 2>/dev/null)"
+body="$(cat "$(cs_rfile cs14)" 2>/dev/null)"; all="$(cat "$(cs_afile cs14)" 2>/dev/null)"
 for i in "${!cs_tokens[@]}"; do
   t="${cs_tokens[$i]}"
   check_not_contains "mask: ${t:0:6}... not in the save" "${t: -8}" "$saved"
   check_not_contains "mask: ${t:0:6}... not in the restore file" "${t: -8}" "$body"
-  check_line "mask: ${t:0:6}... masked in the restore file" "Token ${cs_masked[$i]} hier." "$body"
+  check_line "mask: ${t:0:6}... masked in the restore file" "> Token ${cs_masked[$i]} hier." "$body"
+  check_not_contains "mask: ${t:0:6}... not in the whole stand" "${t: -8}" "$all"
+  check_line "mask: ${t:0:6}... masked in the whole stand" "> Token ${cs_masked[$i]} hier." "$all"
 done
 
 finish

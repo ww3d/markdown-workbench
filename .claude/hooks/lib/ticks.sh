@@ -6,24 +6,37 @@
 #
 # Side list: {version, title, intro, created, boxes: [{id, key, title, carriers, lines, changes: [{id, carrier, kind,
 # serverId, at, author, first, hash}]}], sections: [{title, lines}], notes: [text], journal: [{seq, box, how, ...}]}.
-# how: done (erledigt), read (gelesen), released (abgelegt, only in the list of a cut), unchecked (ungeprueft),
-# uncheckable (nicht pruefbar), reopened.
+# how: done (erledigt), read (gelesen), released (abgelegt, only in the list of a cut), expired (an own sentence three
+# cuts open, by the tool at a save; ww3d/playbook#750), unchecked (ungeprueft), uncheckable (nicht pruefbar), reopened.
+# An entry of the history has the key <uuid>:<kind>:<n> (ww3d/playbook#750, decision 6); ckey compares it with the
+# older <session>:<uuid>:<n>, so a list carried from before keeps its entries under one key.
 
 # shellcheck source=SCRIPTDIR/tempdir.sh
 . "${BASH_SOURCE[0]%/*}/tempdir.sh"
 hook_tmpdir || true # the temp folder is made known once, a subshell inherits it
 ticks_now() { if [ -n "${TICKS_NOW:-}" ]; then printf '%s' "$TICKS_NOW"; else date -u +%Y-%m-%dT%H:%M:%SZ; fi; }
+
+# The seat of the session without its counter (ww3d/playbook#750, decision 16): asked of rc once per process, a
+# deadline of TICKS_SEAT_DEADLINE seconds (default 3); without RC_SESSION, a value or an answer in time it stays empty.
+ticks_seat() {
+  [ -z "${ticks_seat_asked:-}" ] || return 0
+  ticks_seat_asked=1; ticks_seat_value=""; [ -n "${RC_SESSION:-}" ] || return 0
+  ticks_seat_value="$(timeout "${TICKS_SEAT_DEADLINE:-3}" rc show "$RC_SESSION" --json 2>/dev/null \
+    | jq -r '.session.session.seat // empty | strings' 2>/dev/null | tr -d '\r')" || ticks_seat_value=""
+}
+
 ticks_side() { printf '%s.json' "${1%.md}"; } # view -> side list
 ticks_project() { printf '%s' "${CLAUDE_PROJECT_DIR:-$PWD}"; }
 ticks_registry() { printf '%s/.agent/state/ticks/open' "$(ticks_project)"; }
 ticks_abs() { case "$1" in /*|[A-Za-z]:[/\\]*) printf '%s' "$1" ;; *) printf '%s/%s' "$PWD" "${1#./}" ;; esac; }
 
 # One spelling per list for the registry: D:\x, D:/x and /D/x name one file on Windows and become /d/x.
-ticks_canon() { # absolute path
+ticks_canon() { ticks_canon_in "$1"; printf '%s' "$ticks_canon_out"; } # absolute path
+ticks_canon_in() { # absolute path -> global ticks_canon_out, for a caller that spares the subshell (about 10 ms)
   local p="${1//\\//}" win="${MSYSTEM:-}" d
   case "$p" in [A-Za-z]:/*) p="/${p:0:1}${p:2}"; win=1 ;; esac
   if [ -n "$win" ] && [[ $p == /[A-Za-z]/* ]]; then d="${p:1:1}"; p="/${d,}${p:2}"; fi
-  printf '%s' "$p"
+  ticks_canon_out="$p"
 }
 # One writer per list: open, close and check hold <side list>.lock while they read, change and write it. A lock whose
 # process is gone is taken over; after TICKS_LOCK_WAIT seconds (default 120) the call gives up with exit 2.
@@ -45,17 +58,25 @@ ticks_unlock() { [ -z "${ticks_locked:-}" ] || rm -rf "$ticks_locked"; ticks_loc
 # not fit its box (evidence older than the change, ids that are not the box's changes, no reason) does not count.
 # shellcheck disable=SC2016 # jq text, not shell
 ticks_state_jq='
+  def ckey: if type != "string" then .
+    else ((capture("^(?:[^:]+:)?(?<u>[0-9a-fA-F]{8}-[0-9a-fA-F-]{27}):(?:[a-z][a-z-]*:)?(?<n>[0-9]+)$") | "\(.u):\(.n)")
+      // (capture("^[^:]+:(?<u>[0-9a-fA-F]{8}-[0-9a-fA-F-]{27})$") | "\(.u):0") // .) end;
+  # Own sentences carry no duty by hand (decision 13): the guard and the count leave them out.
+  def own: (.kind // "") | test("^(promise|done|decision|revoke)$");
   def latest_change($b; $created): [$b.changes[]?.at | select(. != null) | sub("[.][0-9]+Z$"; "Z")] | max // ($b.at // $created);
   def fits($b; $created): if .how == "done" then (.evidence.ok == true and ((.evidence.at // .at) | sub("[.][0-9]+Z$"; "Z")) > latest_change($b; $created))
     elif .how == "read" then ((.ids | sort) == ([$b.changes[]?.id] | sort) and ((.sentence // "") | length) > 0)
-    elif .how == "unchecked" or .how == "uncheckable" or .how == "released" then ((.reason // "") | length) > 0
+    elif .how == "unchecked" or .how == "uncheckable" or .how == "released" or .how == "expired" then ((.reason // "") | length) > 0
     else true end;
-  def box_state($b): .created as $l_created | .cut as $l_cut | [.journal[] | select(.box == $b.id)] | last as $e
-    | if $e == null or $e.how == "reopened" then "open"
-      elif ($e | fits($b; $l_created)) | not then "open"
-      elif $e.how == "released" and $l_cut == null then "open"
-      elif $e.how == "done" or $e.how == "read" or $e.how == "released" then "x" else "u" end;
-  def with_state: . as $l | .boxes |= map(. as $b | .state = ($l | box_state($b)));'
+  def entry_state($b; $e; $l_created; $l_cut):
+    if $e == null or $e.how == "reopened" then "open"
+    elif ($e | fits($b; $l_created)) | not then "open"
+    elif ($e.how == "released" or $e.how == "expired") and $l_cut == null then "open"
+    elif $e.how == "done" or $e.how == "read" or $e.how == "released" or $e.how == "expired" then "x" else "u" end;
+  def box_state($b): entry_state($b; [.journal[] | select(.box == $b.id)] | last; .created; .cut);
+  # The last journal entry per box in one pass: a list of thousands of boxes stays linear.
+  def with_state: . as $l | (reduce (.journal // [])[] as $j ({}; .[$j.box] = $j)) as $last
+    | .boxes |= map(. as $b | .state = entry_state($b; $last[$b.id]; $l.created; $l.cut));'
 
 # The view from the side list. Boxes without a section first, each with its changes and plan lines below; then the
 # sections in their order, each its lines or its verbatim text, then the boxes that name it as their section.
@@ -84,22 +105,150 @@ ticks_write() { # side list file < new JSON on stdin: written atomically, the vi
   local side="$1" tmp
   tmp="$(mktemp "${side}.XXXXXX")" || return 2 # tmp-ok: beside the side list, so the rename stays on one volume
   if ! jq . > "$tmp" || [ ! -s "$tmp" ]; then rm -f "$tmp"; echo "side list not written: $side" >&2; return 2; fi
-  mv -f "$tmp" "$side" && ticks_render "$side" > "${side%.json}.md"
+  ticks_replace "$tmp" "$side" && ticks_render "$side" > "${side%.json}.md"
+}
+# Under Windows the rename fails while a reader holds the list open (jq opens without delete sharing): the guard of a
+# turn end held a list of 2.6 MB up to 0.76 s at a stretch, a whole Stop hook ran 4 s (ww3d/playbook#750, decision
+# 15). TICKS_REPLACE_RETRY "<tries>:<pause in seconds>" waits that out, default 20 tries 0.25 s apart, about 5 s; a
+# pause of 0 does not sleep. Failed for good, the temp file goes and the caller ends: no run goes on on the old stand.
+ticks_replace() { # temp file, side list -> exit 0 replaced, 2 not (temp removed, the reason on stderr)
+  local r="${TICKS_REPLACE_RETRY:-20:0.25}" tries pause n=1 why rc
+  tries="${r%%:*}"; pause="${r#*:}"
+  [[ $tries =~ ^[1-9][0-9]*$ ]] || tries=20; [[ $pause =~ ^[0-9]+(\.[0-9]+)?$ ]] || pause=0.25
+  while :; do
+    why="$(mv -f "$1" "$2" 2>&1)" && return 0
+    rc=$?; [ "$n" -lt "$tries" ] || break
+    n=$((n + 1)); [[ $pause =~ ^0*(\.0*)?$ ]] || sleep "$pause"
+  done
+  rm -f "$1"; why="${why//$'\r'/}"; why="${why##*: }"
+  echo "side list not replaced: $2 (${why:-mv exit $rc}, $tries tries)" >&2; return 2
 }
 
 ticks_open_count() { jq "$ticks_state_jq"' with_state | [.boxes[] | select(.state == "open")] | length' "$1" 2>/dev/null | tr -d '\r'; }
+# Exit 0 where the filter is neither null nor false in the file (jq -e), only that verdict printed: a list of megabytes
+# printed into /dev/null takes seconds under Windows (ww3d/playbook#750).
+ticks_holds() { jq -e "($1) | . != null and . != false" "$2" > /dev/null 2>&1; } # filter, file
+
+# --- the session's ledger: one entry per key over all its lists (ww3d/playbook#750, decisions 4 and 5) -----------
+# The side lists of a session's cuts, oldest first.
+ticks_session_lists() { # session
+  local d f byn=(); d="$(cutlist_dir "$1")"
+  # An indexed array runs in the order of its indices: sorted without a process per list.
+  for f in "$d"/cut-*.json; do [ -s "$f" ] && cutlist_num "$f" && byn[10#$cutlist_num]="$f"; done
+  [ ${#byn[@]} -eq 0 ] || printf '%s\n' "${byn[@]}"
+}
+# Each key in the newest list it stands in: {<ckey>: {key, id, kind, state, how, at, text, list, n, hops, own}}; a key a
+# newer list does not hold keeps the state of the older one, so a key that left the lists open shows as open there.
+# The fold runs on {led, ck}: ledger_add puts one list (its with_state $s, its file $f) into led as raw entries,
+# each key's ckey taken once into ck; ledger_done builds each entry once at the end, not once per list a key stands in
+# (thousands of boxes over a few dozen lists, seconds, ww3d/playbook#750). ledger($start) folds every input into the
+# built ledger $start, so a ledger of the lists before a cut plus its own list is the ledger of all of them; with $dir
+# it names each list $dir plus the name jq read it by (ticks_jq_lists).
+# shellcheck disable=SC2016 # jq text, not shell
+ticks_ledger_def="$ticks_state_jq"'
+  def stamp: if type == "string" then sub(":[0-9]{2}(\\.[0-9]+)?Z$"; "Z") | sub(":"; "") else null end;
+  def ck($k): if ($k | type) == "string" then (.ck[$k] // ($k | ckey)) else ($k | ckey) end;
+  def ledger_add($l; $s; $f): (reduce ($l.journal // [])[] as $j ({}; .[$j.box] = $j.how)) as $how
+    | reduce $s.boxes[] as $b (.; ck($b.key) as $c | (if ($b.key | type) == "string" then .ck[$b.key] = $c else . end)
+        | .led[$c] = {raw: $b, how: $how[$b.id], created: $l.created, list: $f, n: $l.cut});
+  def ledger_done: .led | map_values(if has("raw") then .raw as $b | {key: $b.key, id: $b.id, kind: ($b.kind // null),
+      state: $b.state, how, at: (($b.at // .created) | stamp), text: (($b.core // $b.title) | gsub("[\t\r\n]"; " ")),
+      list, n, hops: ($b.hops // 0), own: ($b | own)} else . end);
+  def ledger($start; $dir):
+    reduce inputs as $l ({led: $start, ck: {}}; ledger_add($l; $l | with_state; $dir + input_filename)) | ledger_done;
+  def ledger($start): ledger($start; "");'
+ticks_ledger_jq="$ticks_ledger_def ledger(\$start; \$dir)"
+# With all, over every list of the session (the self-check of a cut); else over its newest list, which holds every key
+# that did not end in a list before it (lib/cutlist.sh, cutlist_build repairs, the self-check proves it at each cut):
+# the same count, read from one file at every turn end. The lists into the global ticks_ledger_in.
+ticks_ledger_lists() { # session [, all]
+  local v; ticks_ledger_in=()
+  if [ -n "${2:-}" ]; then v="$(ticks_session_lists "$1")"; [ -z "$v" ] || mapfile -t ticks_ledger_in <<< "$v"
+  else v="$(cutlist_latest "$1")"; [ -z "$v" ] || ticks_ledger_in=("$(ticks_side "$v")"); fi
+}
+# jq over lists of one folder, run in it on their bare names (ww3d/playbook#764): 290 absolute paths of about 100
+# characters outgrow the Windows command line of 32,767 characters, the bare names (cut-<n>.json) hold about 2,000.
+# $dir is the folder with its slash, so ledger($start; $dir) names each list as before. No subshell: cd and back.
+ticks_jq_lists() { # name of the array of lists, jq arguments (no relative path among them)
+  local -n tjl_files="$1"; local d="${tjl_files[0]%/*}" back="$PWD" rc=0; shift
+  cd "$d" && { jq --arg dir "$d/" "$@" "${tjl_files[@]##*/}" || rc=$?; } || rc=2
+  # Loud, with the folder: a native jq under Windows opens no path of 260 characters or more, and its own message names
+  # only the bare name (ww3d/playbook#764, measured: 228 characters open, 263 do not, the same by the whole path).
+  [ "$rc" -eq 0 ] || printf 'ticks: jq could not read the lists in %s (exit %s); under Windows no path of a list may reach %s\n' \
+    "$d" "$rc" "260 characters" >&2
+  cd "$back" || return 2
+  return "$rc"
+}
+# The same in packets of at most TICKS_PACK lists (500): the bare names of a few thousand lists outgrow the Windows
+# command line as well (ww3d/playbook#764, measured: about 2,150 lists in a folder of 125 characters). The step folds
+# one packet into the state $start, the first from {}; the final filter turns the last state into the output. Up to
+# one packet it is one jq, as before.
+# array name of the lists, step (uses $start and the inputs), final filter on the state, jq arguments (-n and more)
+ticks_jq_fold() {
+  local -n tjf_files="$1"; local step="$2" final="$3" pack="${TICKS_PACK:-500}" i st part=() rc=0; shift 3
+  if [ "${#tjf_files[@]}" -le "$pack" ]; then
+    ticks_jq_lists tjf_files "$@" "{} as \$start | $step | $final"; return
+  fi
+  st="$(hook_mktemp ticks-fold)" || return 2
+  echo '{}' > "$st" || { rm -f "$st"; return 2; }
+  for ((i = 0; i < ${#tjf_files[@]}; i += pack)); do
+    # shellcheck disable=SC2034 # read by name in ticks_jq_lists
+    part=("${tjf_files[@]:i:pack}")
+    if ! ticks_jq_lists part "$@" -c --slurpfile st "$st" "\$st[0] as \$start | $step" > "$st.next" \
+      || ! mv -f "$st.next" "$st"; then rc=2; break; fi
+  done
+  [ "$rc" -ne 0 ] || jq "$@" --slurpfile st "$st" "\$st[0] | $final" || rc=2
+  rm -f "$st" "$st.next"
+  return "$rc"
+}
+# A ledger of megabytes leaves the native jq through a pipe slowly under Windows (seconds, ww3d/playbook#750): a
+# filter on it runs in the same jq, and ticks_ledger_file writes it to a file.
+ticks_ledger() { # session [, all [, jq filter on the ledger]] -> JSON on stdout ({} without a list)
+  ticks_ledger_lists "$1" "${2:-}"
+  if [ ${#ticks_ledger_in[@]} -eq 0 ]; then jq -n "{} | ${3:-.}"
+  else ticks_jq_fold ticks_ledger_in "$ticks_ledger_jq" "${3:-.}" -n; fi | tr -d '\r'
+}
+ticks_ledger_file() { # file, session [, all]: the ledger into the file, its line ends as jq writes them
+  ticks_ledger_lists "$2" "${3:-}"
+  if [ ${#ticks_ledger_in[@]} -eq 0 ]; then echo '{}' > "$1"; else ticks_jq_fold ticks_ledger_in "$ticks_ledger_jq" . -n > "$1"; fi
+}
+# The open entries of a session, each key once: with own, only own sentences, else every entry with a duty.
+ticks_count() { # session [, own]
+  local own=false; [ -z "${2:-}" ] || own=true
+  ticks_ledger "$1" "" "[.[] | select(.state == \"open\" and .own == $own)] | length"
+}
+# One line per open entry of the newest list, newest first: "<id> <kind> <UTC> <text, at most 140 bytes>".
+ticks_pending() { # session, own (''|1), limit ('' all), offset
+  ticks_ledger "$1" | jq -r --arg own "${2:-}" --arg lim "${3:-}" --argjson off "${4:-0}" '
+    def cut($b): if utf8bytelength <= $b then . else .[0:$b] | until(utf8bytelength <= $b - 3; .[0:-1]) + "..." end;
+    [.[] | select(.state == "open" and .own == ($own != ""))] | sort_by((.at // ""), (.id | ltrimstr("K") | tonumber? // 0)) | reverse
+    | .[$off:] | (if $lim == "" then . else .[0:($lim | tonumber)] end)[]
+    | "\(.id) \(.kind // "-") \(.at // "-") \(.text | cut(140))"' | tr -d '\r'
+}
 
 # Register a list for the guard while it has an open box; drop it when none is left. The entry is named by a hash of
 # the absolute path, so two paths never share one and no name starts with a dot.
-ticks_register() { # view (absolute)
-  local reg name s v; reg="$(ticks_registry)"; v="$(ticks_canon "$1")"; name="$(printf '%s' "$v" | sha256sum | cut -c1-32)"
+ticks_register() { # view (absolute) [, the newest view of its folder, when the caller has just read it]
+  # The path helpers set globals here and the hash is cut in bash: a restore registers lists a dozen times, each
+  # subshell or process about 10 ms under Windows, and a reading of a folder of a few hundred lists 50 ms
+  # (ww3d/playbook#750).
+  local reg name s v h; reg="$(ticks_registry)"; ticks_canon_in "$1"; v="$ticks_canon_out"
+  name="$(printf '%s' "$v" | sha256sum)"; name="${name:0:32}"
   # An entry under another spelling of the same path goes; the canonical one stands for it.
-  [ "$v" = "$1" ] || rm -f "$reg/$(printf '%s' "$1" | sha256sum | cut -c1-32)"
+  [ "$v" = "$1" ] || { h="$(printf '%s' "$1" | sha256sum)"; rm -f "$reg/${h:0:32}"; }
   # The list of an earlier cut warns about nothing: its boxes that did not end stand in the newer list of its session.
   case "$v" in */.agent/state/ticks/*/cut-*.md) s="${v%/cut-*}" ;; *) s="" ;; esac
-  if [ -n "$s" ] && [ "$(ticks_canon "$(cutlist_latest_in "$s")")" != "$v" ]; then rm -f "$reg/$name"
-  elif [ "$(ticks_open_count "$(ticks_side "$1")")" -gt 0 ]; then
-    mkdir -p "$reg" && printf '%s\n' "$v" > "$reg/$name"
+  if [ -n "$s" ]; then
+    if [ -n "${2:-}" ]; then ticks_canon_in "$2"; else cutlist_latest_set "$s"; ticks_canon_in "$cutlist_latest_out"; fi
+  fi
+  # A count or an entry that fails is said and ends with 2: never a list dropped from the register by an error
+  # (ww3d/playbook#764).
+  local open
+  if [ -n "$s" ] && [ "$ticks_canon_out" != "$v" ]; then rm -f "$reg/$name"
+  elif open="$(ticks_open_count "$(ticks_side "$1")")"; [[ $open =~ ^[0-9]+$ ]] || { echo "cannot count $1" >&2; return 2; }
+    [ "$open" -gt 0 ]; then
+    { [ -n "$name" ] && mkdir -p "$reg" && printf '%s\n' "$v" > "$reg/$name"; } 2>/dev/null \
+      || { echo "cannot register $1 in $reg" >&2; return 2; }
   else rm -f "$reg/$name"; fi
 }
 
@@ -110,21 +259,29 @@ ticks_register() { # view (absolute)
 ticks_open() { # view, spec file [, the side list it replaces]
   local view="$1" now old=(--argjson old '[]'); now="$(ticks_now)"
   # From the file, never the command line: a list of a few dozen boxes outgrows the Windows limit of 32 KB.
-  if [ -n "${3:-}" ] && [ -r "$3" ] && jq -e . "$3" > /dev/null 2>&1; then old=(--slurpfile old "$3"); fi
-  jq --arg now "$now" "${old[@]}" '{version: 1, title, intro: (.intro // ""), created: $now, notes: (.notes // []),
+  if [ -n "${3:-}" ] && [ -r "$3" ] && ticks_holds . "$3"; then old=(--slurpfile old "$3"); fi
+  ticks_seat
+  jq --arg now "$now" --arg seat "$ticks_seat_value" "${old[@]}" "$ticks_state_jq"'{version: 1, title, intro: (.intro // ""), created: $now, notes: (.notes // []),
       sections: (.sections // []), gate: (.gate // null), cut: (.cut // null), holder: (.holder // null),
       source: (.source // null), closedKeys: (.closedKeys // null), carried: (.carried // null),
       boxes: [.boxes | to_entries[] | (.key + 1) as $n | .value | {id: "K\($n)", key: (.key // .title), title,
         carriers: (.carriers // []), lines: (.lines // []), closeWith: (.closeWith // null),
         changes: [(.changes // []) | to_entries[] | .value + {id: "K\($n).\(.key + 1)"}], uncheckable}
-        + ({rule, core, at, kind, event, section, judged, hops, answer} | with_entries(select(.value != null)))],
+        + ({rule, core, at, kind, event, section, judged, hops, answer} | with_entries(select(.value != null)))
+        # The seat a box was opened in, kept on its way on; a message its delivery number (decision 16).
+        + (if .seat != null then {seat} elif (.hops // 0) == 0 and $seat != "" then {seat: $seat} else {} end)
+        + ((.dlv // (if .kind == "message" then [(.title // ""), (.core // "") | scan("dlv_[0-9A-Za-z]+")] | first else null end))
+          as $d | if $d != null then {dlv: $d} else {} end)],
       journal: []}
     | with_entries(select(.value != null))
     | ($old[0] // {boxes: [], journal: []}) as $o
     # A box without a time counts from the list'"'"'s creation; a rebuild keeps it, so a kept closing still fits.
     | .created = ($o.created // .created)
-    | .journal = ([.boxes[] | .id as $id | .key as $k | ([$o.boxes[] | select(.key == $k) | .id] | first) as $was
-        | if $was == null then empty else ($o.journal[] | select(.box == $was) | .box = $id) end]
+    # By key, each looked up once: a rebuild of thousands of boxes stays linear.
+    | (reduce $o.boxes[] as $b ({}; ($b.key | ckey) as $k | if .[$k] == null then .[$k] = $b.id else . end)) as $was
+    | (reduce $o.journal[] as $j ({}; .[$j.box] += [$j])) as $oj
+    | .journal = ([.boxes[] | .id as $id | $was[.key | ckey] as $w
+        | if $w == null then empty else ($oj[$w] // [])[] | .box = $id end]
       + [.boxes[] | select(.uncheckable != null)
         | {box: .id, how: "uncheckable", reason: .uncheckable, at: $now, by: "tool", text: "nicht pruefbar: \(.uncheckable)"}])
     | .journal |= (to_entries | map(.value + {seq: (.key + 1)}))
@@ -180,8 +337,9 @@ ticks_transcript_call() { # box id
   return 2
 }
 
-# Does the text hold the core of a box? The comparison of session-state.sh save (state_match in lib/state.sh): up to
-# six words as a whole, longer ones by half of their 6-word shingles. Exit 0 found, 1 not found or no core, 2 failed.
+# Does the text hold the core of a box? The finder of session-state.sh save (state_match in lib/state.sh): the whole
+# normal form of the core inside one line of the text. Unlike save, any length counts: a reference named for a box is
+# its evidence, not a guess among all carriers (ww3d/playbook#750). Exit 0 found, 1 not found or no core, 2 failed.
 ticks_core_found() { # text, core
   local d out
   [ -n "$(printf '%s' "$2" | tr -d '[:space:]')" ] || return 1
@@ -196,7 +354,7 @@ ticks_core_found() { # text, core
   if ! printf '%s' "$2" | jq -Rsc '{l: 0, ts: "-", art: "core", text: .}' > "$d/core.jsonl" || [ ! -s "$d/core.jsonl" ]; then
     rm -rf "$d"; return 2
   fi
-  if ! out="$(state_match "$d" "$d/core.jsonl")"; then rm -rf "$d"; return 2; fi
+  if ! out="$(state_match "$d" "$d/core.jsonl" 1)"; then rm -rf "$d"; return 2; fi
   rm -rf "$d"
   [ -z "$out" ]
 }
@@ -348,10 +506,11 @@ ticks_reopen() { # side list, box id, kind, text, server id
     | ticks_write "$side"
 }
 
-ticks_check() { # view -> exit 0 every box closed, 1 one open, 2 list not readable, 3 a source not reachable
+# view -> exit 0 every box closed, 1 one open, 2 list not readable or not replaced, 3 a source not reachable
+ticks_check() {
   local view="$1" side items verdict carriers snap me notes key node what k open why unreached=""
   side="$(ticks_side "$view")"
-  jq -e .boxes "$side" >/dev/null 2>&1 || { echo "side list not readable: $side" >&2; return 2; }
+  ticks_holds .boxes "$side" || { echo "side list not readable: $side" >&2; return 2; }
   # 1. Evidence edited or deleted after the tick reopens its box. Unreachable, the box goes to "[u]" until a later
   # check reaches the evidence again and restores the tick.
   items="$(hook_mktemp ticks-items)" && verdict="$(hook_mktemp ticks-verdict)" || return 2
@@ -365,10 +524,10 @@ ticks_check() { # view -> exit 0 every box closed, 1 one open, 2 list not readab
       [ -n "$key" ] || continue
       if [ "$what" = restore ]; then
         ticks_journal "$side" "$(jq -c --arg k "$key" --arg now "$(ticks_now)" '.[] | select(.key == $k)
-          | .done + {at: $now, by: "tool", toolUse: "check"} | del(.seq)' "$items")"
+          | .done + {at: $now, by: "tool", toolUse: "check"} | del(.seq)' "$items")" || { rm -f "$items" "$verdict"; return 2; }
         echo "$key evidence reached again: tick restored"; continue
       fi
-      ticks_reopen "$side" "$key" "$what" "evidence $node" "$node"
+      ticks_reopen "$side" "$key" "$what" "evidence $node" "$node" || { rm -f "$items" "$verdict"; return 2; }
       echo "$key reopened: $what ($node)"
     done <<< "$(jq -rn --slurpfile is "$items" --slurpfile vs "$verdict" '$vs[0] as $v | $is[0][] | . as $e | $v[$e.key] as $r
       | if $r.gone then "\($e.key)\tBeleg geloescht\t\($e.ref)"
@@ -379,7 +538,7 @@ ticks_check() { # view -> exit 0 every box closed, 1 one open, 2 list not readab
     while IFS= read -r key; do
       key="${key%$'\r'}"; [ -n "$key" ] || continue
       ticks_journal "$side" "$(jq -nc --arg b "$key" --arg r "$why" --arg now "$(ticks_now)" \
-        '{box: $b, how: "uncheckable", reason: $r, recheck: true, at: $now, by: "tool", text: ("nicht pruefbar: " + $r)}')"
+        '{box: $b, how: "uncheckable", reason: $r, recheck: true, at: $now, by: "tool", text: ("nicht pruefbar: " + $r)}')" || { rm -f "$items" "$verdict"; return 2; }
       echo "$key set to [u]: $why"
     done <<< "$(jq -r '.[] | select(.retry | not) | .key' "$items")"
   fi
@@ -398,10 +557,11 @@ ticks_check() { # view -> exit 0 every box closed, 1 one open, 2 list not readab
       key="$(printf '%s' "$k" | jq -r '"\(.carrier) \(.serverId) \(.at)"' | tr -d '\r')"
       jq -e --arg k "$key" '(.noteKeys // []) | index($k) != null' "$side" >/dev/null && continue
       notes="$(printf '%s' "$k" | jq -r --arg me "$me" '"\(.kind) by \($me): \(.carrier) \(.serverId) of \(.author // "-") at \(.at)"' | tr -d '\r')"
-      jq --arg n "$notes" --arg k "$key" '.notes += [$n] | .noteKeys = ((.noteKeys // []) + [$k])' "$side" | ticks_write "$side"
+      jq --arg n "$notes" --arg k "$key" '.notes += [$n] | .noteKeys = ((.noteKeys // []) + [$k])' "$side" | ticks_write "$side" || { rm -f "$snap"; return 2; }
       while IFS= read -r b; do
         b="${b%$'\r'}"; [ -n "$b" ] || continue
-        ticks_reopen "$side" "$b" "$(printf '%s' "$k" | jq -r .kind | tr -d '\r')" "$notes" "$(printf '%s' "$k" | jq -r .serverId | tr -d '\r')"
+        ticks_reopen "$side" "$b" "$(printf '%s' "$k" | jq -r .kind | tr -d '\r')" "$notes" "$(printf '%s' "$k" | jq -r .serverId | tr -d '\r')" \
+          || { rm -f "$snap"; return 2; }
         echo "$b reopened: $notes"
       done <<< "$(jq -r --arg c "$(printf '%s' "$k" | jq -r .carrier | tr -d '\r')" '.boxes[] | select(.carriers | index($c)) | .id' "$side")"
     done <<< "$(resolve_foreign_edits "$snap" "$me" "$(jq -r .created "$side" | tr -d '\r')" | jq -c '.[]')"
@@ -419,12 +579,13 @@ ticks_check() { # view -> exit 0 every box closed, 1 one open, 2 list not readab
 # Local only, no network: a box is open while its journal does not close it, and a mark in the view for a box the
 # side list does not know is open too. The guard only warns and never holds a turn end (maintainer 2026-11-25T1351Z
 # on q1931 a, ww3d/playbook#734): one line with the count and the path per list, once per turn; the boxes stand in
-# the file. Drops lists that are done.
+# the file. An own sentence (promise, done, decision, revoke) warns about nothing (ww3d/playbook#750, decision 13).
+# Drops lists that are done.
 # shellcheck disable=SC2016 # jq text, not shell
 ticks_guard_jq='with_state | (.boxes | map(.id)) as $ids
   | ([$v | split("\n")[] | capture("^- [[].[]] (?<id>K[0-9]+) ").id] | unique) as $marked
   | ([$marked[] | . as $x | select(($ids | index($x)) == null) | "\(.) (mark by hand, the side list has no such box)"]
-     + [.boxes[] | select(.state == "open") | "\(.id) \(.title)"])[]'
+     + [.boxes[] | select(.state == "open" and (own | not)) | "\(.id) \(.title)"])[]'
 ticks_guard_lines() { # view -> one line per open box on stdout
   local side; side="$(ticks_side "$1")"
   if [ ! -f "$side" ]; then printf '? side list missing: %s\n' "$side"; return 0; fi
@@ -436,7 +597,7 @@ ticks_guard_count() { # view
   ticks_guard_lines "$1" | grep -c . || true
 }
 ticks_guard() {
-  local reg f view out b n lists="" counts="" proj line
+  local reg f view out b n warned="" counts="" proj line
   local -A seen=()
   reg="$(ticks_registry)"
   proj="$(ticks_canon "$(ticks_project)")"
@@ -457,10 +618,10 @@ ticks_guard() {
     if [ -z "$out" ]; then rm -f "$f"; continue; fi
     n="$(printf '%s\n' "$out" | grep -c .)"
     counts="${counts:+$counts$'\n'}$view"$'\t'"$n"
-    lists="${lists:+$lists, }$n offene Punkte in ${view#"$proj"/}"
+    warned="${warned:+$warned, }$n offene Punkte in ${view#"$proj"/}"
   done
   # No open box: the next one warns again, whatever the count.
-  [ -n "$lists" ] || { [ -z "${TICKS_WARNED:-}" ] || rm -f "$TICKS_WARNED"; return 0; }
+  [ -n "$warned" ] || { [ -z "${TICKS_WARNED:-}" ] || rm -f "$TICKS_WARNED"; return 0; }
   # Once per turn: the second stop of a turn has had its word already.
   [ "${TICKS_STOP_ACTIVE:-}" != true ] || return 0
   # Silent while every count equals the one of this session's last warning (TICKS_WARNED, one "<list>\t<n>" line per
@@ -471,8 +632,8 @@ ticks_guard() {
   fi
   # One short line, at most 200 characters, no box text: the boxes stand only in the file.
   line=", schliessen mit bash .claude/hooks/ticks.sh close"
-  [ $((${#lists} + ${#line})) -le 200 ] || lists="${lists:0:$((196 - ${#line}))} ..."
-  line="$lists$line"
+  [ $((${#warned} + ${#line})) -le 200 ] || warned="${warned:0:$((196 - ${#line}))} ..."
+  line="$warned$line"
   # TICKS_PLAIN: the bare line for pb-hook stop, which folds it into its own message without another jq.
   if [ -n "${TICKS_PLAIN:-}" ]; then printf '%s\n' "$line"; else jq -cn --arg l "$line" '{systemMessage: $l}' || true; fi
 }

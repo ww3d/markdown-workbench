@@ -44,7 +44,8 @@ rr rr1 true; expect 'restore unread: the second stop of the turn repeats no warn
 : > "$cs_gate/rr1-read-main-compact.restore"
 rr_close rr1 K1
 rr rr1; expect 'restore read, every box closed with the tool: no warning' ALLOW "$rr_v"
-rr_file rr2 '- [ ] L4 2026-11-12T1004Z promise: Ich melde den Stand.'; rr_lock rr2; : > "$cs_gate/rr2-read-main-compact.restore"
+# An own sentence (promise) carries no duty: the open box is a sentence of the maintainer.
+rr_file rr2 '- [ ] L4 2026-11-12T1004Z human: Melde den Stand.'; rr_lock rr2; : > "$cs_gate/rr2-read-main-compact.restore"
 rr rr2; expect 'restore read, a box open: the turn end only warns' WARN "$rr_v"
 check_contains 'a box open: the warning counts it' '1 offene Punkte in' "$rr_out"
 check_contains 'a box open: the warning names the tool' 'schliessen mit bash .claude/hooks/ticks.sh close' "$rr_out"
@@ -53,7 +54,10 @@ rr rr2 true; expect 'a box open: the second stop repeats no warning' ALLOW "$rr_
 rm -f "$cs_gate/rr2-compact-lock"
 rm -f "$cs_gate/rr2-ticks-warned" # the same count is silent; a fresh memory shows the warning still comes
 rr rr2; expect 'a box open without a lock: the turn end still warns' WARN "$rr_v"
-sed -i -E 's/^- \[ \] (K1 .*)$/- [x] \1 -> ww3d\/playbook#487/' "$rc_state/rr2-restore.md"
+# The boxes stand in the cut list the read file names; the tick by hand goes there.
+rr2_cut="$(sed -n 's/^List of this cut: \(.*\) - close its boxes there.*$/\1/p' "$rc_state/rr2-restore.md" | tr -d '\r')"
+sed -i -E 's/^- \[ \] (K1 .*)$/- [x] \1 -> ww3d\/playbook#487/' "$rr2_cut"
+check_contains 'a tick by hand: it stands in the cut list' '- [x] K1 ' "$(cat "$rr2_cut")"
 rr rr2; expect 'a tick by hand changes no count: no new warning' ALLOW "$rr_v"
 rm -f "$cs_gate/rr2-ticks-warned"
 rr rr2; expect 'a tick set by hand still warns' WARN "$rr_v"
@@ -69,10 +73,10 @@ rr_quoted() { # session, history box, carrier box -> a restore file whose helper
   rr_list "$1" "$(printf '# Restore\n\n## History without a carrier\n\n%s\n\n## Carriers changed since checked\n\n%s\n\n## Helper results since the cursor\n\n### L9 2026-11-12T1009Z\n\nBefund:\n- [ ] x\n- [ ] x\n\n## Tool additions\n\n_none_' \
     "$2" "$3")"
 }
-rr_quoted rr6 '- [ ] L4 2026-11-12T1004Z promise: Ich melde den Stand.' '- [ ] ww3d/demo#7 changed since 2026-11-12T10:00:00Z: Export (changes at 2026-11-12T10:30:00Z)'
+rr_quoted rr6 '- [ ] L4 2026-11-12T1004Z human: Melde den Stand.' '- [ ] ww3d/demo#7 changed since 2026-11-12T10:00:00Z: Export (changes at 2026-11-12T10:30:00Z)'
 rr rr6; expect 'quoted boxes in a helper result: the real boxes warn' WARN "$rr_v"
 check_contains 'quoted boxes in a helper result: only the history and the carrier box count' '2 offene Punkte in' "$rr_out"
-expect 'quoted boxes in a helper result: the quote stays text in its section' 2 "$(cs_sect 'Helper results since the cursor' "$rc_state/rr6-restore.md" | grep -c '^- \[ \] x$')"
+expect 'quoted boxes in a helper result: the quote stays text in its section of the whole stand' 2 "$(cs_sect 'Helper results since the cursor' "$rc_state/rr6-restore-all.md"| grep -c '^- \[ \] x$')"
 rr_close rr6 K1
 rr rr6; expect 'an open box of a changed carrier still warns' WARN "$rr_v"
 rr_close rr6 K2
@@ -84,5 +88,40 @@ rr rr7; expect 'a plain restore file without its list: an open box only warns' W
 check_contains 'a plain restore file: the warning counts its box' '1 offene Punkte in' "$rr_out"
 sed -i -E 's/^- \[ \] L1 /- [x] L1 /' "$rc_state/rr7-restore.md"
 rr rr7; expect 'a plain restore file without its list: no open box, no warning' ALLOW "$rr_v"
+# What cannot be read holds, never frees: the plain restore file counts one open, the lock names itself, an
+# unreadable register folder lets the count run (ww3d/playbook#764).
+rm -f "$cs_gate/rr7-ticks-warned" "$cs_gate/rr7-receipt-warned"
+if lock_read "$rc_state/rr7-restore.md"; then
+  rr rr7; unlock_read "$rc_state/rr7-restore.md"
+  expect 'a plain restore file that cannot be read: the turn end warns' WARN "$rr_v"
+  check_contains '  and counts one open' '1 offene Punkte in' "$rr_out"
+else ok 'a plain restore file that cannot be read: skipped, this user reads every file' -; fi
+rr_file rr8 '- [ ] L1 2026-11-12T1001Z human: erledigt'; rr_lock rr8; : > "$cs_gate/rr8-read-main-compact.restore"; rr_close rr8 K1
+rr rr8; expect 'every box closed, the restore read: no warning' ALLOW "$rr_v"
+if lock_read "$cs_gate/rr8-compact-lock"; then
+  rr rr8; unlock_read "$cs_gate/rr8-compact-lock"
+  expect 'a lock that cannot be read: the turn end warns' WARN "$rr_v"
+  check_contains '  and names it as unread' 'Nach der Verdichtung ungelesen: ' "$rr_out"
+  check_contains '  the lock itself' rr8-compact-lock "$rr_out"
+else ok 'a lock that cannot be read: skipped, this user reads every file' -; fi
+rr_file rr9 '- [ ] L1 2026-11-12T1001Z human: offen'; rr_lock rr9; : > "$cs_gate/rr9-read-main-compact.restore"
+rr rr9; expect 'a box open: the turn end warns' WARN "$rr_v"
+printf 'cut=compact\nfrom=0\nstopHolds=0\n' > "$cs_gate/rr9-cut-pending"
+reg="$rc_proj/.agent/state/ticks/open"
+if lock_read "$reg"; then
+  rr rr9; unlock_read "$reg"
+  present_file 'a register folder that cannot be read: the cut marker stays' "$cs_gate/rr9-cut-pending"
+  check_line '  the open box holds it' 'stopHolds=1' "$(cat "$cs_gate/rr9-cut-pending" 2>/dev/null)"
+else ok 'a register folder that cannot be read: skipped, this user reads every folder' -; fi
+rm -f "$cs_gate/rr9-cut-pending"; rr_close rr9 K1
+# The list the restore names, gone while registered: the count reads none of this cut, so it is unknown and holds.
+rr_file rr10 '- [ ] L1 2026-11-12T1001Z human: offen'; rr_lock rr10; : > "$cs_gate/rr10-read-main-compact.restore"
+rr10_cut="$(sed -n 's/^List of this cut: \(.*\) - close its boxes there.*$/\1/p' "$rc_state/rr10-restore.md" | tr -d '\r')"
+mv "${rr10_cut%.md}.json" "$fix/rr10-side.json"
+printf 'cut=compact\nfrom=0\nstopHolds=0\n' > "$cs_gate/rr10-cut-pending"
+rr rr10
+present_file 'the named list gone: the cut marker stays' "$cs_gate/rr10-cut-pending"
+check_line '  held as unknown' 'stopHolds=1' "$(cat "$cs_gate/rr10-cut-pending" 2>/dev/null)"
+mv "$fix/rr10-side.json" "${rr10_cut%.md}.json"; rm -f "$cs_gate/rr10-cut-pending"; rr_close rr10 K1
 
 finish

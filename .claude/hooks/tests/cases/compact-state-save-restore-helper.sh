@@ -104,7 +104,7 @@ fresh
   line "\"type\":\"user\",\"origin\":{\"kind\":\"peer\",\"from\":\"unknown\"},\"message\":{\"role\":\"user\",\"content\":$REPLY}"
 } > "$fix/cs-senders.jsonl"
 cs_restore cs50 "$fix/cs-senders.jsonl" >/dev/null 2>&1
-ms="$(cs_sect 'Messages of other sessions since the cursor' "$(cs_rfile cs50)")"
+ms="$(cs_sect 'Messages of other sessions since the cursor' "$(cs_afile cs50)")"
 check_line 'sender: read from the delivery head with its id' '### L1 2026-11-12T1001Z Fischadler' "$ms"
 check_line 'sender: without a head, the first word' '### L2 2026-11-12T1002Z Seeadler' "$ms"
 
@@ -113,10 +113,12 @@ fresh
 { said 'Ich melde den Stand Kormoranflug am Abend.'; agent toolu_q1 $'Befund:\n- [ ] x\n- [ ] x'; } > "$fix/cs-quoted.jsonl"
 printf 'instructed=1\n' > "$cs_gate/cs51-compact-rules"  # the PreCompact hook ran to its end
 out="$(cs_restore cs51 "$fix/cs-quoted.jsonl" 2>&1)"
-f="$(cs_rfile cs51)"
+f="$(cs_afile cs51)"
 real="$({ cs_sect 'History without a carrier' "$f"; cs_sect 'Carriers changed since checked' "$f"; } | grep -c '^- \[ \]')"
 check_contains 'quoted boxes: the helper result keeps them as text' '- [ ] x' "$(cs_sect 'Helper results since the cursor' "$f")"
-check_contains 'quoted boxes: the hint counts only the real boxes' "lines, $real open boxes)" "$out"
+# The promise is an own sentence without a duty (ww3d/playbook#750, decision 13): the hint counts the helper result.
+check_contains 'quoted boxes: the hint counts only the real entries with a duty, the helper result' "bytes, 1 open entries)" "$out"
+expect '  the same number as ticks.sh count' 1 "$(cs_count cs51)"
 expect 'quoted boxes: two real boxes, the promise and the helper result, none for the quoted lines' 2 "$real"
 expect 'quoted boxes: no quoted line as a box in the history' 0 "$(cs_sect 'History without a carrier' "$f" | grep -cxF -- '- [ ] x')"
 # SessionStart with another model and an old boundary: signal 3 alone stays the main thread's.

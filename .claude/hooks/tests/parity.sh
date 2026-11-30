@@ -110,8 +110,9 @@ if [ ${#sections[@]} -eq 0 ]; then
   done
 fi
 if [ -n "${PARITY_CASES:-}" ]; then
-  [[ $PARITY_CASES =~ ^([1-9][0-9]*)/([1-9][0-9]*)$ ]] && [ "${BASH_REMATCH[1]}" -le "${BASH_REMATCH[2]}" ] ||
-    { echo "PARITY_CASES takes <i>/<n> with 1 <= i <= n: '$PARITY_CASES'" >&2; exit 2; }
+  if ! [[ $PARITY_CASES =~ ^([1-9][0-9]*)/([1-9][0-9]*)$ ]] || [ "${BASH_REMATCH[1]}" -gt "${BASH_REMATCH[2]}" ]; then
+    echo "PARITY_CASES takes <i>/<n> with 1 <= i <= n: '$PARITY_CASES'" >&2; exit 2
+  fi
   mine=()
   for ((i = ${PARITY_CASES%/*} - 1; i >= 0 && i < ${#sections[@]}; i += ${PARITY_CASES#*/})); do mine+=("${sections[i]}"); done
   sections=("${mine[@]}")

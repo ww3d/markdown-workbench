@@ -12,10 +12,10 @@
 echo "== save: the state of every reference in the pairs and open boxes (ww3d/playbook#672) =="
 new_world
 ss s1 save --carrier 'o/r#1' --transcript "$tx" --session s1
-expect 'stale: a box that contradicts its reference holds the save, exit 3' 3 "$rc"
-check_contains 'stale: "offen" beside a merged pull request is a box' 'stale: Draft o/r#3 offen, wartet auf Review — o/r#3 ist MERGED (Stand 2026-11-20T11:30:00Z)' "$(wl s1)"
-check_contains 'stale: "#N" belongs to the repo of its carrier' 'stale: PR #3 laeuft noch — o/r#3 ist MERGED' "$(wl s1)"
-check_contains 'stale: "Frage N" waits on an answered question' 'stale: Frage 900 offen, wartet auf Antwort — q900 ist beantwortet (Stand 2026-11-20T11:05:00Z)' "$(wl s1)"
+expect 'stale: a box that contradicts its reference is an open entry, the balanced save ends with 0' 0 "$rc"
+check_contains 'stale: "offen" beside a merged pull request is a box' 'stale: Draft -> o/r#3 offen, wartet auf Review — o/r#3 ist MERGED (Stand 2026-11-20T11:30:00Z)' "$(wl s1)"
+check_contains 'stale: "#N" belongs to the repo of its carrier' 'stale: Own PR: #3 laeuft noch — o/r#3 ist MERGED' "$(wl s1)"
+check_contains 'stale: "Frage N" waits on an answered question' 'stale: offen, wartet auf Frage 900 — q900 ist beantwortet (Stand 2026-11-20T11:05:00Z)' "$(wl s1)"
 check_not_contains 'stale: an open issue that says open is no box' 'o/r#2 ist' "$(wl s1)"
 check_not_contains 'stale: a ticked box is not checked' 'gemergt —' "$(wl s1)"
 expect 'stale: one resolve_snapshot a save (one GraphQL call)' 1 "$(grep -c '^api graphql' "$GH_DOUBLE_WORLD.calls")"
@@ -28,14 +28,14 @@ sb() { # box id, reference -> out, rc of a close in a tool call of its own
   out="$(cd "$g/proj" && PATH="$g/bin:$PATH" TMPDIR="$g/tmp" CLAUDE_PROJECT_DIR="$g/proj" TICKS_TRANSCRIPT="$g/sb-tool.jsonl" TICKS_NOW="$now" \
     PLAYBOOK_CARRIER_TEXT_CMD="bash $g/channel.sh" bash "$hooks/ticks.sh" close "$1" erledigt "$2" --list "$g/proj/.agent/state/s1-save.md" 2>&1)"; rc=$?
 }
-sbk="$(wl s1 | grep -F 'stale: Draft o/r#3 offen' | grep -o -E '^- \[ \] K[0-9]+' | cut -d' ' -f4)"
+sbk="$(wl s1 | grep -F 'stale: Draft -> o/r#3 offen' | grep -o -E '^- \[ \] K[0-9]+' | cut -d' ' -f4)"
 sb "$sbk" 'o/r#2'
 expect 'stand box of the save list: a reference that is no carrier of the save is refused' 1 "$rc"
 check_contains '  it names the carriers of the save' 'no carrier of the last save: o/r#1' "$out"
 sb "$sbk" 'o/r#1'
 expect 'stand box of the save list: refused while the contradiction stands at the carrier' 1 "$rc"
 check_contains '  it names the contradiction' 'the contradiction stands at o/r#1' "$out"
-jq '.issues["o/r#1"].body |= (sub("- \\[ \\] Draft o/r#3 offen, wartet auf Review\n"; "") | sub("- \\[ \\] PR #3 laeuft noch\n"; ""))' "$GH_DOUBLE_WORLD" > "$g/w.tmp" \
+jq '.issues["o/r#1"].body |= (sub("- \\[ \\] Draft -> o/r#3 offen, wartet auf Review\n"; "") | sub("- \\[ \\] Own PR: #3 laeuft noch\n"; ""))' "$GH_DOUBLE_WORLD" > "$g/w.tmp" \
   && mv "$g/w.tmp" "$GH_DOUBLE_WORLD"; rm -rf "$STATE_CACHE_DIR"
 sb "$sbk" 'o/r#1'
 expect 'stand box of the save list: the line fixed at the carrier, the box closes' 0 "$rc"
@@ -55,7 +55,7 @@ expect 'stale: "Nachfrage #2", "Verlauf #1" and "message #3" name none, "#7" doe
 # The pair file: a pair whose carrier line a pattern judges is left to the state check.
 new_world
 fresh
-{ human 'Draft o/r#3 offen, wartet auf Review'; human 'Ich schreibe den Text des Traegers neu.'; } > "$g/s3.jsonl"
+{ human 'Draft -> o/r#3 offen, wartet auf Review'; human 'Ich schreibe den Text des Traegers neu.'; } > "$g/s3.jsonl"
 jq --arg b "$carrier_body
 - [ ] Ich schreibe den Text des Traegers neu." '.issues["o/r#1"].body = $b' "$GH_DOUBLE_WORLD" > "$g/w" && mv "$g/w" "$GH_DOUBLE_WORLD"
 ss s3 save --carrier 'o/r#1' --transcript "$g/s3.jsonl" --session s3

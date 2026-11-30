@@ -32,13 +32,14 @@
 #                      <UTC> <art>: <text>" per candidate no carrier holds and per own report of an action (pushed,
 #                      sent, commented) without its tool call in its turn (claim); the session carries each and runs
 #                      save again, or closes it with ticks.sh close (a reference that holds the box's core)
-#   <session>-pairs.md "L<line> <art>: <candidate> => <owner/repo#N>: <carrier line>" per candidate a carrier
-#                      holds, rebuilt each run; a helper checks them where the kind compacts (pair-check.md)
+#   <session>-pairs.md "L<line> <art>: <candidate> => <owner/repo#N> (id|exact): <carrier line>" per candidate a
+#                      carrier holds by its delivery id or its whole text in one line, rebuilt each run; a helper
+#                      checks them where the kind compacts (pair-check.md)
 #   <session>.json     cursor (transcript, line, uuid), checked (UTC), checkedAt, checkLine and the carriers,
 #                      written on exit 0 of save; lastCutUuid and lastCutLine, the newest boundary report has seen;
 #                      revivedFrom, the id a revived session took its state from
 #   ticks/<session>/unexamined.json  transcript and line, the end of the reading whose unexamined sentences a
-#                      report counted; written by every save, also one that ends with open boxes
+#                      report counted; written by every save, also one that breaks its self-check
 #   ticks/<session>/restored.json    the same for the predecessor's transcript, written by a successor's restore
 #   cuts.jsonl         one JSON line per cut (v 1), sent true once PLAYBOOK_CARRIER_TEXT_CMD report took it; a line
 #                      with sent false goes again at the next report
@@ -46,7 +47,10 @@
 # report: the marker <gate>/<session>-cut-pending of restore-compact-state.sh as a line (done true, freeAt now),
 # then each main-thread boundary since the last reported one without a line (hook none), then the channel. save
 # does the same as its first step, a standing marker as done false. Nothing of it ever blocks.
-# Exit: save - 0 no box open (cursor and check line written, the check line printed), 3 boxes open, 2 a read
+#   ticks/<session>/carriers.txt  the carrier text this save read, a stamp and the carrier list in its head; the
+#                      restore matches against it alone, without the forge (ww3d/playbook#750, decision 3)
+# Exit: save - 0 coverage and balance hold, open entries or not (cursor and check line written, the check line
+# printed; ww3d/playbook#750, decision 9), 4 the self-check broke ("self-check: <what>", no cursor), 2 a read
 # error (transcript, carrier, jq or gh missing) or a usage error; the output names what was missing.
 # report - 0 done (a missing transcript is a line with transcript-unreadable, a missing jq a bare line with notChecked
 # jq), 2 a failed read or a usage error;
@@ -62,10 +66,10 @@
 # restore --none: removes that marker and appends a line cut "no-predecessor" with the reason to cuts.jsonl, sent with
 # the next report; while the lock of a switch stands (cut=switch), it lifts that lock instead and reports the switch
 # with the reason. Exit 0 done, 1 an empty reason, 2 a usage error.
-# restore --succession: as --from, the carrier being the file's task where it is owner/repo#N, else none; the check
-# line counts only where it names one of the file's transcripts, else the read starts at the predecessor's bookmark
-# (<workDir>/.agent/state/<id>.json), else at line 1. On exit 0 it leaves <state>/<session>-succession.done, and a
-# later start of the session does not read the file again.
+# restore --succession: as --from, the carrier being the file's task where it is owner/repo#N, else none; the read
+# starts at the predecessor's bookmark, the newest cursor in <workDir>/.agent/state/<id>.json, else at the check line
+# where it names one of the file's transcripts, else at line 1. On exit 0 it leaves
+# <state>/<session>-succession.done, and a later start of the session does not read the file again.
 set -uo pipefail
 
 # shellcheck source=SCRIPTDIR/lib/state.sh
@@ -125,7 +129,9 @@ if [ "$cmd" = restore ] && [ -n "$none_set" ]; then
   [[ $none =~ [^[:space:]] ]] || { echo "restore --none takes the reason why there is no predecessor: '$none'" >&2; exit 1; }
   # The way out of the lock of /controller-mode and of a switch: lifted first, so nothing below (jq, the cuts file)
   # can keep it.
+  # The gate folder may not stand yet (a cleaned temp folder, the session's first step): -restored needs it.
   rm -f "$cut_gate/$session-restore-owed"
+  { mkdir -p "$cut_gate" && : > "$cut_gate/$session-restored"; } 2>/dev/null || echo "cannot write $cut_gate/$session-restored" >&2
   if grep -qx 'cut=switch' "$cut_gate/$session-compact-lock" 2>/dev/null; then
     rm -f "$cut_gate/$session-compact-lock" "$cut_gate/$session-compact-lock-denies"; none_switch=1
   fi
@@ -171,17 +177,23 @@ if [ "$cmd" = restore ]; then
     if [ -n "$from" ] && ! command -v gh >/dev/null 2>&1; then succ_nocarrier="gh is missing, so the carrier $from was not read"; from=""; fi
   fi
   succ_restore "$from" "$pred" ${carriers[@]+"${carriers[@]}"} || exit 2
-  [ -z "$succ_file" ] || printf 'predecessor=%s\nat=%s\n' "$succ_fpred" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" > "$state_dir/$session-succession.done"
+  [ -z "$succ_file" ] || printf 'predecessor=%s\nat=%s\n' "$succ_fpred" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" > "$state_dir/$session-succession.done" \
+    || echo "cannot write $state_dir/$session-succession.done: the next start reads the succession again" >&2
   exit 0
 fi
 
 # The report after each cut: report itself, and the first step of save (a standing marker as done false).
 if [ -n "$nojq" ]; then
-  # Without jq the marker's cut still gets its line: a bare one with notChecked jq, then the marker goes.
-  if [ -r "$cut_gate/$session-cut-pending" ]; then
+  # Without jq the marker's cut still gets its line: a bare one with notChecked jq, then the marker of a done cut goes;
+  # an undone one stays for its caller, as with jq. A marker that cannot be read or a line that cannot be written ends
+  # with 2 and keeps it (ww3d/playbook#764).
+  nm="$cut_gate/$session-cut-pending"
+  if [ -e "$nm" ]; then
+    { : < "$nm"; } 2>/dev/null || { echo "cannot read $nm" >&2; exit 2; }
     d=true; [ -z "$undone" ] || d=false
-    cut_bare "$session" "$d" "$(cut_marker_get "$cut_gate/$session-cut-pending" cut)" >> "$state_dir/cuts.jsonl" \
-      && rm -f "$cut_gate/$session-cut-pending"
+    cut_bare "$session" "$d" "$(cut_marker_get "$nm" cut)" >> "$state_dir/cuts.jsonl" \
+      || { echo "jq missing, and cannot write $state_dir/cuts.jsonl" >&2; exit 2; }
+    [ -n "$undone" ] || rm -f "$nm"
   fi
   echo "jq missing: bare line in $state_dir/cuts.jsonl" >&2
   exit 0
@@ -199,16 +211,19 @@ CLAUDE_PROJECT_DIR="$root" state_revive "$state_dir" "$session" "$state_tx" || {
 [ -z "$state_revived" ] || echo "revived from $state_revived: its cursor, check line, carriers and last list taken over"
 # A restore that did not run to its end: read from the cursor, not from behind its boundary.
 hold=""; ! cut_pending "$cut_gate/$session-cut-pending" || hold=1
-state_old_unfinished "$state_dir" "$state_file" "$cut_gate"; [ -z "$state_unfinished" ] || hold=1
+state_old_unfinished "$state_dir" "$state_file" "$cut_gate" || hold=1; [ -z "$state_unfinished" ] || hold=1
 # The old id's standing marker gives its cut the line restore-incomplete, before the report of this id reads the
 # copied boundary. Marked reported=1 it stays until the work list holds the old lines.
 old_marker="$cut_gate/${state_unfinished:--}-cut-pending"
 if [ -n "$state_unfinished" ] && cut_pending "$old_marker" && ! grep -q '^reported=1' "$old_marker"; then
   old_tx="$(state_old_transcript "$state_dir" "$state_unfinished" "$state_tx")" || old_tx=""
-  ! cut_report undone "$old_tx" "$state_unfinished" "$state_dir/$state_unfinished.json" "$state_dir/cuts.jsonl" \
-    || printf 'reported=1\n' >> "$old_marker"
+  # A report that fails keeps the marker for the next save and says so (ww3d/playbook#764).
+  if cut_report undone "$old_tx" "$state_unfinished" "$state_dir/$state_unfinished.json" "$state_dir/cuts.jsonl"; then
+    printf 'reported=1\n' >> "$old_marker" || echo "cannot write $old_marker" >&2
+  else echo "report of $state_unfinished's cut: not written, its marker stays for the next save" >&2; fi
 fi
-cut_report undone "$state_tx" "$session" "$state_file" "$state_dir/cuts.jsonl" && rm -f "$cut_gate/$session-cut-pending"
+if cut_report undone "$state_tx" "$session" "$state_file" "$state_dir/cuts.jsonl"; then rm -f "$cut_gate/$session-cut-pending"
+else echo "report of the last cut: not written, its marker stays for the next save" >&2; fi
 state_cursor "$state_file" "$state_tx" "$hold"
 echo "$state_start_note${state_unfinished:+, the restore of $state_unfinished did not finish}"
 
@@ -217,21 +232,25 @@ trap 'rm -rf "$work"' EXIT
 unexamined_mark="$(state_unexamined_mark "$state_dir" "$session")"
 state_extract "$state_tx" "$state_start" "$(state_unexamined_from "$unexamined_mark" "$state_tx")" > "$work/cand.jsonl" || { echo "transcript not parsed: $state_tx" >&2; exit 2; }
 state_haystack "$work" "${carriers[@]}" || exit 2
+# The text this save read, for the restore without the forge (ww3d/playbook#750, decision 3).
+state_carriers_save "$work" "$state_dir/ticks/$session/carriers.txt" ${carriers[@]+"${carriers[@]}"} || echo "carriers.txt not written"
 [ ${#carriers[@]} -gt 0 ] || echo "no --carrier: only the further channel is the haystack"
 printf '%s' "$state_hay_note"
 [ ${#state_bodies[@]} -eq 0 ] || state_open_point_warnings "${state_bodies[@]}"
 state_match "$work" "$work/cand.jsonl" > "$work/open.jsonl" || { echo "match failed" >&2; exit 2; }
 # A reported action without its tool call in the turn is a box too, carried or not (ww3d/playbook#621).
 if state_claims "$state_tx" "$work/cand.jsonl" "$work" > "$work/claims-open.jsonl"; then
-  cat "$work/claims-open.jsonl" >> "$work/open.jsonl"
+  cat "$work/claims-open.jsonl" >> "$work/open.jsonl" || { echo "cannot write $work/open.jsonl" >&2; exit 2; }
 else
   echo "claims: not checked (the tool calls were not read)"
 fi
 # The state of every reference in the pairs and the open boxes of the carriers, checked here (ww3d/playbook#672).
-state_stale_lines "$work" "$work/pairs.txt" ${carriers[@]+"${carriers[@]}"} > "$work/stale-lines.jsonl"
-state_stale "$work/stale-lines.jsonl" "$work" >> "$work/open.jsonl"
-state_fork_tail "$state_dir" "$state_file" "$state_tx" "$work" >> "$work/open.jsonl"
-[ -z "$state_unfinished" ] || state_fork_gap "$state_dir" "$state_unfinished" "$state_tx" >> "$work/open.jsonl"
+# A line that was not read is said; a box that cannot reach the work list fails the save (ww3d/playbook#764).
+state_stale_lines "$work" "$work/pairs.txt" ${carriers[@]+"${carriers[@]}"} > "$work/stale-lines.jsonl" \
+  || echo "stale check: not every carrier body or pair was read"
+{ state_stale "$work/stale-lines.jsonl" "$work" && state_fork_tail "$state_dir" "$state_file" "$state_tx" "$work" \
+  && { [ -z "$state_unfinished" ] || state_fork_gap "$state_dir" "$state_unfinished" "$state_tx"; }; } >> "$work/open.jsonl" \
+  || { echo "stale or fork check failed, or $work/open.jsonl not written" >&2; exit 2; }
 stale_note="$(head -n 1 "$work/stale.note" 2>/dev/null | tr -d '\r')"
 [ -z "$stale_note" ] || echo "$stale_note"
 # The pairs, rebuilt each run: what a carrier holds, with the carrier line that holds it; only those no pattern
@@ -245,19 +264,29 @@ unexamined="$(state_unexamined_new "$work/cand.jsonl" "$unexamined_mark" "$state
 CLAUDE_PROJECT_DIR="$root" state_worklist "$work/open.jsonl" "$list" "$session" "${unexamined:-0}" "$work" "$cs_json" \
   || { echo "cannot write $list" >&2; exit 2; }
 [ -z "$state_unfinished" ] || ! grep -q '^reported=1' "$old_marker" 2>/dev/null || rm -f "$old_marker"
-# The save is a cut too (question 1916 a): its report carries the balance of its list.
-cut_save "$session" "$state_cut" "$state_dir/cuts.jsonl" "$root" || echo "report of the save: not written"
-
-if [ "$state_open" -gt 0 ]; then
-  echo "$state_open open in $state_cut: carry each to a carrier and run save again, or close it with bash .claude/hooks/ticks.sh close <id> erledigt <reference> | ungeprueft <reason> | abgelegt <reason> --list $state_cut"
-  exit 3
-fi
+# The self-check (ww3d/playbook#750, decision 5): coverage and balance; a break leaves the cursor where it was.
+CLAUDE_PROJECT_DIR="$root" state_self_check "$session" "$session" "$work/cand.jsonl" "$work/open.jsonl" "$work" > "$work/check.json" \
+  || echo '{"check": ["not run (read error)"]}' > "$work/check.json"
+# The save is a cut too (question 1916 a): its report carries the balance of its list and the self-check.
+cut_save "$session" "$state_cut" "$state_dir/cuts.jsonl" "$root" "$work/check.json" || echo "report of the save: not written"
+# A check that cannot be read is a break: the cursor stays (ww3d/playbook#764).
+breaks="$(jq -r '.check | if type == "array" then .[] else empty end' "$work/check.json" | tr -d '\r')" || breaks="check.json not read"
+[ -z "$breaks" ] || { printf 'self-check: %s\n' "$breaks"; exit 4; }
+own_open="$(jq -r '.ownOpen // 0' "$work/check.json" | tr -d '\r')"
+[ "$state_open" -eq 0 ] || echo "$state_open open in $state_cut (bash .claude/hooks/ticks.sh pending): carry each to a carrier, or close it with bash .claude/hooks/ticks.sh close <id> erledigt <reference> | ungeprueft <reason> | abgelegt <reason> --list $state_cut"
+[ "${own_open:-0}" -eq 0 ] || echo "$own_open own sentences open, without a duty: bash .claude/hooks/ticks.sh pending --own"
 
 end_line=""; end_uuid=""
 { IFS= read -r end_line; IFS= read -r end_uuid; } <<< "$(jq -r 'select(has("end")) | .end // {} | (.line // "" | tostring), (.uuid // "")' < "$work/cand.jsonl")" || true
 # A jq for Windows ends its lines with CR LF.
 end_line="${end_line%$'\r'}"; end_uuid="${end_uuid%$'\r'}"
-if ! [[ $end_line =~ ^[0-9]+$ ]]; then end_line=$((state_start - 1)); fi
+if ! [[ $end_line =~ ^[0-9]+$ ]]; then
+  end_line=$((state_start - 1))
+  # Nothing new since the cursor: it stays where it was, its uuid with it (decision 1: the uuid of the last entry read).
+  end_uuid="$(jq -r --arg t "$state_tx" --argjson l "$end_line" \
+    'select(.cursor.transcript == $t and (.cursor.line | tostring) == ($l | tostring)) | .cursor.uuid // empty' \
+    "$state_file" 2>/dev/null | tr -d '\r')" || end_uuid=""
+fi
 checked_at="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
 checked="${checked_at:0:13}${checked_at:14:2}Z"
 unchecked_note=""; [ "${state_unchecked:-0}" -eq 0 ] || unchecked_note="unchecked: $state_unchecked"

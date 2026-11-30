@@ -52,7 +52,9 @@ hand_back() { # check line -> the carrier's body with it in "## Hand-back"
 \`$1\`"
 }
 rf() { printf '%s/.agent/state/%s-restore.md' "$proj" "$1"; }
-hist_of() { cs_sect 'History without a carrier' "$(rf "$1")"; }
+# The whole stand beside it (ww3d/playbook#750): the head, the history and the carriers changed stand there.
+rfa() { printf '%s/.agent/state/%s-restore-all.md' "$proj" "$1"; }
+hist_of() { cs_sect 'History without a carrier' "$(rfa "$1")"; }
 valve_turns() { # session -> the verdict after three denials in one turn, then the one in the next turn
   local t="$fix/su-own-$1.jsonl"
   rm -f "$cs_gate/$1-compact-lock-denies"

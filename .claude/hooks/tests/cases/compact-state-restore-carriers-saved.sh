@@ -36,7 +36,7 @@ IFS=: read -r -a dirs <<<"$PATH"
 for d in "${dirs[@]}"; do [ -x "$d/gh" ] || [ -x "$d/gh.exe" ] || nogh="${nogh:+$nogh:}$d"; done
 cs_state "$proj" cr7 1 2026-11-12T1000Z 2026-11-12T10:00:00Z ww3d/demo#7
 restore_event cr7 "$tr_" | PATH="$nogh" TMPDIR="$cs_tmp" CLAUDE_PROJECT_DIR="$proj" "$BASH" "$restore_cs" >/dev/null 2>&1
-cc="$(cs_sect 'Carriers changed since checked' "$(cs_rfile cr7 "$proj")")"
+cc="$(cs_sect 'Carriers changed since checked' "$(cs_afile cr7 "$proj")")"
 check_line 'no gh: the carriers are not checked, with the cause' 'carriers changed: not checked (gh not found)' "$cc"
 check_not_contains 'no gh: no claim that nothing changed' '_no carrier changed by another hand_' "$cc"
 cs_state "$proj" cr8 1 2026-11-12T1000Z gestern ww3d/demo#7
@@ -49,10 +49,10 @@ check_not_contains 'checkedAt no ISO time: no claim that nothing changed' '_no c
 # Own writes without owner/repo go to the checkout's own repo, read from its origin.
 home="$fix/cr-home"; mkdir -p "$home"
 git -C "$home" init -q 2>/dev/null; git -C "$home" remote add origin https://github.com/ww3d/demo.git 2>/dev/null
-cr_home() { # session, transcript -> restore under the repo with origin ww3d/demo, the restore file in global f
+cr_home() { # session, transcript -> restore under the repo with origin ww3d/demo, the whole stand in global f
   restore_event "$1" "$2" | PATH="$forge_bin:$PATH" SS_FORGE="$forge" TMPDIR="$cs_tmp" CLAUDE_PROJECT_DIR="$home" \
     "$BASH" "$restore_cs" >/dev/null 2>&1
-  f="$(cs_rfile "$1" "$home")"
+  f="$(cs_afile "$1" "$home")"
 }
 own_bash() { # session, carrier, command -> an own Bash write at 11:40, the carrier changed at 11:40, global cc
   local r="${2%#*}" n="${2#*#}"

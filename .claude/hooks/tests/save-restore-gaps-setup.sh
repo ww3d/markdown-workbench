@@ -16,14 +16,14 @@ node() { # ref, type, state, body
     author: {login: "alice"}, createdAt: "2026-11-20T08:00:00Z", updatedAt: "2026-11-20T11:30:00Z", title: "T",
     userContentEdits: {nodes: []}, comments: {nodes: []}, timelineItems: {nodes: []}}'
 }
-carrier_body='Text des Traegers. Bau weiter.
+carrier_body='Text des Traegers. Bau weiter an der Liste der Faelle.
 
 ## Open points
 
-- [ ] Draft o/r#3 offen, wartet auf Review
-- [ ] PR #3 laeuft noch
-- [ ] Frage 900 offen, wartet auf Antwort
-- [ ] o/r#2 ist offen
+- [ ] Draft -> o/r#3 offen, wartet auf Review
+- [ ] Own PR: #3 laeuft noch
+- [ ] offen, wartet auf Frage 900
+- [ ] -> o/r#2 ist offen
 - [x] o/r#3 gemergt'
 new_world() {
   jq -n --argjson i1 "$(node 'o/r#1' Issue OPEN "$carrier_body")" --argjson i2 "$(node 'o/r#2' Issue OPEN 'zwei')" \
@@ -45,4 +45,4 @@ wlc() { cat "$(wlc_view "$1")" 2>/dev/null; }
 wlc_side() { local v; v="$(wlc_view "$1")"; printf '%s.json' "${v%.md}"; }
 
 tx="$g/s1.jsonl"; fresh
-{ human 'Bau weiter.'; said 'Die Arbeit laeuft.'; } > "$tx"
+{ human 'Bau weiter an der Liste der Faelle.'; said 'Die Arbeit laeuft.'; } > "$tx"
