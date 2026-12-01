@@ -127,7 +127,8 @@ au_nojq="$fix/au-nojq"; mkdir -p "$au_nojq"
 for helper in cat git grep tail awk date mkdir rm; do
   printf '#!%s\nexec "%s" "$@"\n' "$(command -v bash)" "$(command -v "$helper")" > "$au_nojq/$helper"; chmod +x "$au_nojq/$helper"
 done
-out="$(printf '%s' "$(bash_event "$sid" 'rc ask "x"')" | TMPDIR="$gate_tmp" CLAUDE_PROJECT_DIR="$repo_root" PATH="$au_nojq" "$(command -v bash)" "$ruleread" 2>&1)"; rc=$?
+# pb-hook starts no jq, so a replay cannot compare a call without one.
+out="$(printf '%s' "$(bash_event "$sid" 'rc ask "x"')" | PLAYBOOK_PARITY_SKIP=1 TMPDIR="$gate_tmp" CLAUDE_PROJECT_DIR="$repo_root" PATH="$au_nojq" "$(command -v bash)" "$ruleread" 2>&1)"; rc=$?
 expect 'no jq on PATH: pass, no crash' '0:' "$rc:$out"
 out="$(printf '' | TMPDIR="$gate_tmp" CLAUDE_PROJECT_DIR="$repo_root" bash "$ruleread" 2>/dev/null)"; rc=$?
 expect 'an empty payload: pass, no crash, no denial' '0:0' "$rc:$(has_text permissionDecision "$out" && echo 1 || echo 0)"

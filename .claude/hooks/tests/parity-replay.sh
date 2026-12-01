@@ -147,7 +147,7 @@ EOF
 $(cat "$stage/out/err")
 $(effects "$stage")"
   # A PostToolUse or Stop hook that fails with another code than 2 has to show.
-  if [ "$PARITY_ENTRY" != pre-tool ] &&[ -s "$stage/out/failed" ]; then scripts+=$'\n'"$(cat "$stage/out/failed")"; fi
+  if [[ $PARITY_ENTRY != pre-tool && $PARITY_ENTRY != prompt && -s $stage/out/failed ]]; then scripts+=$'\n'"$(cat "$stage/out/failed")"; fi
   # A case may narrow PATH until it holds no bash. The hooks one by one start by their full path, so pb-hook is
   # named the same one.
   rc=0; PARITY_BASH="$starter" stage_run "$box" "$stage" "$3" "$PARITY_ENTRY" "${args[@]}" > "$stage/pb.out" 2> "$stage/pb.err" || rc=$?

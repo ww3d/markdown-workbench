@@ -11,6 +11,7 @@
 #              limit: the first 20 calls of require-rule-read-review-post, and from the sections listed for it every
 #              call whose input holds a Windows form (drive or Git Bash path, temp folder, program name).
 #              PARITY_FULL=1 replays everything there too; Linux always does.
+#   prompt     replays after the recording, like pre-tool: the UserPromptExpansion calls of the rule gate.
 #   post-tool  compares each call as it comes: its answer comes from transcripts and project files the next case
 #              rewrites. PARITY_PART=<i>/<n> compares only every nth call of a section, for one too long for one run.
 #              On Windows a run that names no section compares every fifth call; PARITY_FULL=1 compares all there.
@@ -30,7 +31,10 @@ at_call=""; share=""; silent=""
 case "$entry" in
   pre-tool)
     files="require-rule-read.sh guard-kill.sh guard-shared-tmp.sh"
-    case_files="guard-kill-*.sh guard-shared-tmp*.sh require-rule-read-*.sh"
+    case_files="guard-kill-*.sh guard-shared-tmp*.sh require-rule-read-*.sh hook-stdin.sh hook-tmpdir.sh save-restore-gaps*.sh \
+cut-report.sh harness-parity.sh settings-and-rule-index.sh"
+    # These cases start other hooks and scripts, never one of the entry's.
+    silent="cut-report save-restore-gaps save-restore-gaps-parts settings-and-rule-index"
     case "${OSTYPE:-}" in
       msys* | cygwin*)
         if [ $# -eq 0 ] && [ -z "${PARITY_FULL:-}" ]; then
@@ -40,6 +44,11 @@ case "$entry" in
         fi ;;
     esac
     mutation='"hook_event_name":"PreToolUse","tool_name":"Bash","tool_input":{"command":"pkill -f x"}' ;;
+  prompt)
+    files="require-rule-read.sh"
+    case_files="require-rule-read-skill-gates.sh require-rule-read-review-rounds.sh require-rule-read-review-post-gh-api.sh \
+save-restore-gaps-compaction.sh"
+    mutation='"hook_event_name":"UserPromptExpansion","command_name":"state-audit"' ;;
   post-tool)
     files="record-rule-read.sh remind-before-compact.sh"
     case_files="record-rule-read.sh require-rule-read-local-rules.sh hook-stdin.sh remind-before-compact.sh remind-kind-place.sh harness-parity.sh"
@@ -79,7 +88,7 @@ require-rule-read-compact-lock.sh require-rule-read-receipt.sh read-confirm.sh"
     # This case only reads the settings files.
     silent="settings-and-rule-index"
     mutation='"hook_event_name":"Stop","last_assistant_message":"Als Naechstes baue ich die Doku."' ;;
-  *) echo "usage: parity.sh pre-tool|post-tool|stop|announce [section ...]" >&2; exit 2 ;;
+  *) echo "usage: parity.sh pre-tool|prompt|post-tool|stop|announce|parsers [section ...]" >&2; exit 2 ;;
 esac
 case "${OSTYPE:-}" in
   msys* | cygwin*) program="${PB_HOOK_BIN:-$hooks/bin/win-x64/pb-hook.exe}" ;;
@@ -147,10 +156,10 @@ done
 # Calls that differ in nothing but their random session id are one case.
 distinct_calls() { # -> one folder per distinct call; with a share only the calls it holds
   find "$corpus" -mindepth 3 \( -name input -o -name env -o -path '*/gate/*' \) | LC_ALL=C sort |
-    awk -v root="$corpus/" -v share="$share" '
+    awk -v root="$corpus/" -v share="$share" -v entry="$entry" '
       function flush() {
-        # A UserPromptExpansion event is not one of pb-hook pre-tool.
-        if (box != "" && !skip && !(key in seen)) {
+        # A UserPromptExpansion event is one of pb-hook prompt, every other call one of pb-hook pre-tool.
+        if (box != "" && upe == (entry == "prompt") && !(key in seen)) {
           seen[key] = 1
           if (share == "") print box
           else if (box ~ /\/require-rule-read-review-post\/[^\/]*$/ && sampled < 20) { sampled++; print box }
@@ -159,11 +168,11 @@ distinct_calls() { # -> one folder per distinct call; with a share only the call
       }
       {
         split(substr($0, length(root) + 1), part, "/"); folder = root part[1] "/" part[2]
-        if (folder != box) { flush(); box = folder; key = ""; skip = 0; windows = 0 }
+        if (folder != box) { flush(); box = folder; key = ""; upe = 0; windows = 0 }
         if (part[3] == "gate") { name = part[4]; sub(/^[^-]*-[^-]*-[^-]*-[^-]*/, "", name); key = key "\n" name; next }
         while ((getline line < $0) > 0) {
           if (part[3] == "input") {
-            if (line ~ /"hook_event_name":"UserPromptExpansion"/) skip = 1
+            if (line ~ /"hook_event_name":"UserPromptExpansion"/) upe = 1
             sub(/"session_id":"[^"]*"/, "", line)
             own = line; gsub(/"(cwd|transcript_path)":"[^"]*"/, "", own)
             if (own ~ /(^|[^A-Za-z])[A-Za-z]:[\\/]|[ "=]\/[a-z]\/|AppData|TMPDIR|TEMP|TMP|[\\/]([Tt]emp|tmp)|\.exe/) windows = 1

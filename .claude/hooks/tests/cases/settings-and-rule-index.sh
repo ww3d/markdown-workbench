@@ -36,11 +36,18 @@ sk_line="$(printf '%s\n' "${si_skill[@]}")"
 # The skill that owes the restore of its predecessor (ww3d/playbook#672) stands in the matcher beside the table.
 sk_all="${sk_line%%)*}${si_restore:+ $si_restore:restore})"
 for sf in "$repo_root/.claude/settings.json" "$repo_root/templates/root/.claude/settings.json"; do
-  um="$(jq -r '[.hooks.UserPromptExpansion[]? | select(.hooks[].command? | test("require-rule-read\\.sh\"$")) | .matcher] | first // "unset"' "$sf")"
+  um="$(jq -r '[.hooks.UserPromptExpansion[]? | select(any(.hooks[]; .args == ["prompt"])) | .matcher] | first // "unset"' "$sf")"
   expect "${sf#"$repo_root"/}: the matcher names the skills of the hook's table" '' "$(sk_parity "$sk_all" "$um")"
 done
 expect 'mutation: a skill only in the table is red'   '< chat-handoff ' "$(sk_parity "$sk_line" '^([A-Za-z0-9_.-]+:)?(ccweb-prompt|state-audit)$')"
 expect 'mutation: a skill only in the matcher is red' '> extra-skill '  "$(sk_parity "$sk_line" '^([A-Za-z0-9_.-]+:)?(ccweb-prompt|state-audit|chat-handoff|extra-skill)$')"
+# pb-hook holds the same table and the same restore skill.
+rs_input="$repo_root/src/pb-hook/src/rule_gate/input.rs"
+rs_table="$(sed -n 's/^    ("\([a-z-]*\)", "\([a-z]*\)"),$/\1:\2/p' "$rs_input" | tr '\n' ' ')"
+sh_table="${sk_line#skill_table=(}"
+expect "pb-hook names the skills of the hook's table" "${sh_table%%)*}" "${rs_table% }"
+expect 'pb-hook names the restore skill of the hook' "$si_restore" \
+  "$(sed -n 's/^pub const RESTORE_SKILL: &str = "\([a-z-]*\)";$/\1/p' "$rs_input")"
 
 echo "== rule index: every trigger has an action that raises it, or a reasoned exception (ww3d/playbook#526) =="
 # The triggers come from the index of the rule table; an action is an `add_trigger <trigger>` of the hook. An exception
@@ -89,7 +96,7 @@ for sf in "$repo_root/.claude/settings.json" "$repo_root/templates/root/.claude/
   ic="$(jq -r '.idleCompaction | if . == null then "unset" else "\(type):\(.)" end' "$sf")"
   m="$(jq -r '.hooks.PreToolUse[0].matcher' "$sf")"
   expect "$label: the rule gate starts for the tools tool_re names" 'Bash|PowerShell|Write|Edit|NotebookEdit|Agent|Task|Workflow|Skill|mcp__.*[Gg]it[Hh]ub.*' "$m"
-  um="$(jq -r '[.hooks.UserPromptExpansion[]? | select(.hooks[].command? | test("require-rule-read\\.sh\"$")) | .matcher] | first // "unset"' "$sf")"
+  um="$(jq -r '[.hooks.UserPromptExpansion[]? | select(any(.hooks[]; .args == ["prompt"])) | .matcher] | first // "unset"' "$sf")"
   um_got=""
   for nm in ccweb-prompt state-audit chat-handoff anthropic-skills:ccweb-prompt anthropic-skills:state-audit anthropic-skills:chat-handoff dev-task anthropic-skills:dev-task ccweb-prompt-x x-state-audit chat-handoff-x my-chat-handoff; do
     if jq -e -n --arg m "$um" --arg n "$nm" '$n | test($m)' >/dev/null 2>&1; then um_got="$um_got $nm"; fi
@@ -122,7 +129,6 @@ sf_want='SessionStart/read-confirm.sh
 SessionStart/restore-compact-state.sh
 SessionEnd/restore-compact-state.sh
 PreCompact/save-compact-state.sh
-UserPromptExpansion/require-rule-read.sh
 Stop/place-pb-copy.sh'
 for sf in "$repo_root/.claude/settings.json" "$repo_root/templates/root/.claude/settings.json"; do
   expect "${sf#"$repo_root"/}: every entry sources its hook, arguments after the file" "$sf_want" "$(sf_form "$sf")"
@@ -158,28 +164,10 @@ expect 'mutation: a return in an if at the top level is found, one in a function
 printf '# "$0" in a comment\nhere="$(dirname "$0")"\nawk %s\n' "'{ print \$0 }'" > "$fix/sf-zero.sh"
 expect 'mutation: a path read from $0 is found, a comment and awk are not' 'sf-zero.sh:2:here="$(dirname "$0")"' "$(sf_self_path "$fix/sf-zero.sh")"
 
-echo "== settings: a guard with onFailure block runs its file, and passes without it (ww3d/playbook#719, q1887 a) =="
-# The command text of each blocking entry, run as Claude Code runs it under "shell": "bash": with the file it is the
-# guard (stdin, stdout and exit code its own), without it exit 0 and no output,
-# so a missing file never locks the session.
-og_dir="$fix/onfailure-guard"; mkdir -p "$og_dir/with/.claude/hooks" "$og_dir/without/.claude/hooks"
-og_cmds="$(jq -r '[.hooks[][] | .hooks[] | select(.onFailure == "block" and (has("args") | not)) | .command] | .[]' "$repo_root/.claude/settings.json")"
+echo "== settings: the entries that block on failure start the program without a shell (ww3d/playbook#719, q1887 a) =="
 og_names="$(jq -r '[.hooks | to_entries[] | .key as $e | .value[] | .hooks[] | select(.onFailure == "block")
-  | "\($e)/\(.command | capture("hooks/(?<n>[^\"]+)\"?$").n)"] | join(" ")' "$repo_root/.claude/settings.json")"
+  | "\($e)/\(.command | capture("hooks/(?<n>[^\"]+)$").n) \(.args | join(" "))"] | join(", ")' "$repo_root/.claude/settings.json")"
 expect 'the two guard entries block on failure, no other entry' \
-  'UserPromptExpansion/require-rule-read.sh PreToolUse/bin/pb-hook' "${og_names%$'\r'}"
-while IFS= read -r og_cmd; do
-  og_cmd="${og_cmd%$'\r'}"; [ -n "$og_cmd" ] || continue
-  og_name="${og_cmd##*/hooks/}"; og_name="${og_name%\"}"
-  printf '#!/usr/bin/env bash\nprintf "ran:%%s" "$(cat)"\nexit 3\n' > "$og_dir/with/.claude/hooks/$og_name"
-  out="$(printf 'payload' | CLAUDE_PROJECT_DIR="$og_dir/with" bash -c "$og_cmd" 2>&1)"; rc=$?
-  expect "$og_name: with its file the guard runs on the payload, its exit code stands" '3:ran:payload' "$rc:$out"
-  out="$(printf 'payload' | CLAUDE_PROJECT_DIR="$og_dir/without" bash -c "$og_cmd" 2>&1)"; rc=$?
-  expect "$og_name: without its file the call passes" '0:' "$rc:$out"
-done <<< "$og_cmds"
-# Mutation: the bare command text of the other entries ends with 127 on a missing file,
-# which onFailure block turns into a lock.
-out="$(printf 'payload' | CLAUDE_PROJECT_DIR="$og_dir/without" bash -c 'bash "${CLAUDE_PROJECT_DIR}/.claude/hooks/guard-kill.sh"' 2>/dev/null)"; rc=$?
-expect 'mutation: the bare form fails without its file' 127 "$rc"
+  'UserPromptExpansion/bin/pb-hook prompt, PreToolUse/bin/pb-hook pre-tool' "${og_names%$'\r'}"
 
 finish
