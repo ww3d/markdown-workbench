@@ -22,7 +22,7 @@ sich: `--parts` listet sie, `--part <n>` faehrt Teil n; die Liste steht als `par
 Abschnitt, den keine Zeile nennt, laeuft in einem weiteren Teil am Ende. Die Zeilen von `pre-tool-parity` gehen der
 Reihe nach: die `0/1`-Teile nehmen unter `artifacts/tmp/pre-tool-parity/` neu auf, je ein Drittel der Abschnitte
 (`PARITY_CASES`), die uebrigen vergleichen diese Aufnahme. Die Aufnahme liegt je Commit in einem Unterordner: nach
-einem neuen Commit nimmt ein Teil selbst auf, was fehlt. `post-tool-parity` und `stop-parity` teilen ihre
+einem neuen Commit nimmt ein Teil selbst auf, was fehlt. `prompt-parity`, `post-tool-parity` und `stop-parity` teilen ihre
 Abschnittsliste mit demselben Schalter.
 
 Ein Abschnitt, der allein zu lange laeuft, steht in mehreren Dateien `cases/<name>.sh` und

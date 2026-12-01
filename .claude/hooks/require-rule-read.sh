@@ -58,9 +58,10 @@
 # repo that has not received the .agents/rules/ mirror yet behaves exactly as
 # before.
 #
-# Cost. `pb-hook pre-tool` starts the hook for the calls its fast path cannot rule out; its settings entry carries
-# a matcher naming exactly the tools tool_re below accepts (a test holds the two equal), so Read, Grep, Glob, a
-# non-GitHub MCP tool and the like never reach it. Every call it does see still costs a bash start,
+# Cost. `pb-hook pre-tool` judges everything up to the review gate in its own process and starts this hook only for a
+# call that posts a review; the hook then decides the whole call. The settings entry of `pre-tool` carries a matcher
+# naming exactly the tools tool_re below accepts (a test holds the two equal), so Read, Grep, Glob, a non-GitHub MCP
+# tool and the like never reach it. A call the hook does see costs a bash start,
 # and under Git Bash every process start costs tens of milliseconds, so separate jq
 # starts add up per call (issue ww3d/playbook#276). lib/stdin.sh reads the first 4 KB of the payload with the
 # builtin and starts `cat` only for a longer one (a byte-by-byte `read` costs about 4.5 ms per KB;
@@ -106,9 +107,10 @@ input="$hook_input"
 #
 # A skill that starts work with its own rules raises the trigger of the one table below (ww3d/playbook#526): a design
 # round or a state audit raises `audit`, a handover (`chat-handoff`) raises `session`. Both ways the skill starts count:
-# the Skill tool call (`Skill` in tool_re below) and the typed `/ccweb-prompt`, which no PreToolUse hook sees. For the
-# typed one this hook is also registered on UserPromptExpansion: it leaves the marker `<session>-<trigger>-owed` and
-# hands Claude the hint to read the rule file first; it never blocks the expansion. While a marker stands, every call
+# the Skill tool call (`Skill` in tool_re below) and the typed `/ccweb-prompt`, which no PreToolUse hook sees. The
+# typed one is `pb-hook prompt`'s on UserPromptExpansion, which does what the branch below does for that event: leave
+# the marker `<session>-<trigger>-owed` and hand Claude the hint to read the rule file first; the expansion itself is
+# never refused. While a marker stands, every call
 # this hook sees owes its trigger too (the read of the rule file or its receipt line lifts it, that marker only).
 # Skill names count with or without a namespace (`anthropic-skills:ccweb-prompt`). The UserPromptExpansion matcher of
 # both settings.json files names the same skills; a test holds them equal.

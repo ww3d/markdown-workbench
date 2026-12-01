@@ -110,7 +110,10 @@ expect 'new restore: the new file locks again' LOCK "$(lk_verdict lk1 Bash)"
 printf 'to=1\nneed=compact.restore %s\n' "$lk_state/no-such-restore.md" > "$cs_gate/lk2-compact-lock"
 expect 'valve: a missing file passes' PASS "$(lk_verdict lk2 Bash)"
 lk_lock lk4 "$fix/compact-state.jsonl"; mkdir -p "$cs_gate/lk4-compact-lock-denies"
+# The script also prints bash's own diagnostic here, naming its line: pb-hook cannot answer alike.
+export PLAYBOOK_PARITY_SKIP=1
 expect 'valve: a hook error passes' PASS "$(lk_verdict lk4 Bash)"
+unset PLAYBOOK_PARITY_SKIP
 # A repo without .agents/rules/chat.md: the lock needs the restore file only.
 lk_nochat="$fix/lk-nochat"; mkdir -p "$lk_nochat"
 cs_restore lk13 "$fix/compact-state.jsonl" "" "$lk_nochat" >/dev/null 2>&1
