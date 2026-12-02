@@ -27,7 +27,7 @@ Cross-repo checks and helpers that every consumer can run, whatever its stack:
 | `get-carrier-formula.ps1` | the carrier formulas of `.agents/rules/carrier.md` (`carried in`, `getragen in`, `carrier:`, `Traeger`, `#N ist der Traeger`, …) and the clause they reach — the one recognition `find-closable-issues.ps1` and `sweep-carriers.ps1` share |
 | `invoke-guarded-run.ps1` | runs a command under the hard run limit of 3:00 (`-Kind gated`, limit 170 s) and ends it with every child process — a Job Object on Windows, the process group elsewhere — then names the tests that were running and exits 124; `-Kind nightly\|e2e\|integration` is the way past 3:00 (limit: twice the longest of the last five green runs of the kind, `runs` in the test-limits config, else `-LimitSec`), `-Kind full-before-merge` (with `-LimitSec`) is refused, naming the plan, for a command that a plan of `splitPlans` in that config covers; hands the per-test hang guard (the key `hangTimeoutSec` of the repo's test-limits config, default 150 s) to `dotnet test`, nextest, Jest and Vitest; `-Plan` shows the command without running it — see `.agents/rules/pr.md` § "Test Runs" |
 | `measure-test-times.ps1` | reads the time of every test from TRX, JUnit XML or NUnit XML files of one run and writes them (a Pester file also gets a `~setup` entry for what it costs besides its tests; it stays out of the hang value), the slowest test and the hang value (`hangTimeoutSec`: 3 x the slowest, 30 to 150 s) to `.agents/config/test-limits.json`; without a result file it names the missing path, writes nothing and exits 1; `-LastRunPath` writes the cache the next plan reads first instead, `-DryRun` writes nothing |
-| `split-test-run.ps1` | plans the full run before a merge or build in parts of at most 150 s planned time, build included, from those times (`-Workers`, `-BuildSec`; a test without a time is planned with the hang value; a part the limit ended is recorded with `-MarkTorn` and cut anew by the next plan); `-Register` notes the plan under `splitPlans`, after which `invoke-guarded-run.ps1` refuses `-Kind full-before-merge` for the command it `covers`; `scripts/test.ps1 -Tier Full` runs its parts through a parts script of its own |
+| `split-test-run.ps1` | plans the full run before a build or release in parts of at most 150 s planned time, build included, from those times (`-Workers`, `-BuildSec`; a test without a time is planned with the hang value; a part the limit ended is recorded with `-MarkTorn` and cut anew by the next plan); `-Register` notes the plan under `splitPlans`, after which `invoke-guarded-run.ps1` refuses `-Kind full-before-merge` for the command it `covers`; `scripts/test.ps1 -Tier Full` runs its parts through a parts script of its own |
 | `invoke-utf8-output.ps1` | runs a script block with native output decoded as UTF-8 and puts the console encoding back afterwards — the one decoding wrapper every script here that reads git or a child pwsh shares (gh goes through `invoke-gh.ps1`); see [below](#decoding-native-output) |
 | `invoke-gh.ps1` | the one way every script calls gh (ww3d/playbook#682): returns `ExitCode`, `Output` (stdout lines) and `Error` (stderr) as separate fields, so gh's advice on stderr (the multi-line `hint:` since gh 2.105) never reaches a result; decodes stdout as UTF-8 itself (`-KeepEncoding` inside a parallel block already wrapped by `invoke-utf8-output.ps1`), `-InputBody` pipes text to stdin; `$LASTEXITCODE` stays 0; the playbook's guard test turns a direct gh call in `scripts/` red — see [below](#calling-gh) |
 | `resolve-git-commits.ps1` | the commit each ref names in a working copy, `''` where it names none, in one `git cat-file --batch-check` for all refs; refs go in as UTF-8 whatever `$OutputEncoding` says — shared by `test-pure-catch-up.ps1`, `test-applied-suggestions.ps1` and `test-merge-ready.ps1` |
@@ -41,7 +41,7 @@ Cross-repo checks and helpers that every consumer can run, whatever its stack:
 | `get-audit-due.ps1` | says whether a full state audit is due, with the figure of each condition — see [Weitere Skripte](#weitere-skripte) |
 | `get-rejected-points.ps1` | lists the points earlier rounds rejected, from the round ledgers — see [Weitere Skripte](#weitere-skripte) |
 | `ledger.schema.json`, `test-ledger.ps1` | JSON Schema of a round ledger line and the line-by-line check against it — see [Weitere Skripte](#weitere-skripte) |
-| `test-merge-ready.ps1` | merge gate: run lines of the PR body against the merge head, the platforms of the full run, a review verdict, plus the check `pr-form` (`test-pr-form.ps1` at the merge head; `-FormWaive "<reason>"` hands a waiver on) — see [Weitere Skripte](#weitere-skripte) |
+| `test-merge-ready.ps1` | merge gate: test run lines of the PR body against the merge head, a run per platform of the full run field, a review verdict, plus the check `pr-form` (`test-pr-form.ps1` at the merge head; `-FormWaive "<reason>"` hands a waiver on) — see [Weitere Skripte](#weitere-skripte) |
 | `test-pr-form.ps1` | form and size of a PR before its review: comment lines over 120 characters in code files, the body (the five headings, the anchor line, a closing keyword with a number only on its own line, no diff quantities, link-only lists, `check-terminology.ps1 -BodyPath`), the run line under "How tested" naming the head, a claimed task spec (frontmatter, gapless `REQ` numbers, ticks or `not delivered:`, a `Review-Mode:` value that is a block of `review-modes.md`, for `hard` a wave report), the anchor issue being open, `find-moved-fixes.ps1`, and size (over 1,000 changed lines or 40 files without `Size exception: <reason>` under `## Design` of the anchor issue; tests, `linguist-generated` files at the base and pure renames left out); `-Waive "<reason>"` with `Form check waived: <reason>` there turns it green; one line per finding, exit 1 on a finding, 2 when an input cannot be read; online it fetches a PR base or head the clone lacks — run by `dev-task` before the step to ready and by `pr-poll-review` on entry, held again by `test-merge-ready.ps1` |
 | `test-pure-catch-up.ps1` | proves that between a reviewed commit and the head only the base branch was taken in — the PR diff's patch-id (`git patch-id --verbatim`, standard context, review ledger files left out) unchanged against its merge base, every new merge commit the conflict-free `git merge-tree --write-tree` of its parents, and the head's tree that of the reviewed change replayed onto the new base (`merge-tree --merge-base`); a conflict only in the root `VERSION` file or in `CHANGELOG.md` files at any depth passes when the head keeps both sides (`VERSION` = main's raised by the PR's level, each changelog's change against main the reviewed one), listed in `ResolvedConflicts`, and one in a `linguist-generated` file (left out of the checks, listed in `GeneratedConflicts`, proven by its generator's check at the head); for a merge and a rebase; git 2.40 or later; exit 1 when not pure — used by `test-merge-ready.ps1` and `pr-poll-review` |
 | `test-applied-suggestions.ps1` | proves that between a review verdict and the head only `suggestion` blocks of the review carrying it came, each applied verbatim or left out, mixed with a pure catch-up and review ledger files — per suggestion on its range at the verdict commit (`original_commit_id`, `original_start_line..original_line`, right side, one block, no other code fence or HTML in the comment), the verdict commit plus the applied ones built as local objects, then `test-pure-catch-up.ps1` from there; reviews and review comments online over REST or offline from `-CommentsPath`; git 2.40 or later; exit 1 when not proven — used by `test-merge-ready.ps1` and `pr-poll-review` |
@@ -319,23 +319,15 @@ den Merge-Head und prueft, dass ein Review-Verdikt vorliegt. "Neueste" Zeile hei
 Commit-Folge, nicht nach der Stelle im Body: die Zeile zum Head, sonst die zum juengsten Vorfahren des
 Heads (Reihenfolge aus `-CommitsPath`, der Arbeitskopie unter `-Root` oder der Commit-Liste des PRs);
 nur bei Gleichstand gewinnt die spaetere im Body — in der Arbeitskopie auch zwischen zwei Vorfahren,
-die nicht voneinander abstammen. Gruen, wenn: die neueste `full`-Zeile
-den aktuellen Head nennt (voll oder als Praefix ab 7 Zeichen) — oder einen aelteren und alle Commits
-danach nur Dateien ohne Code, nur Testdateien oder beides zusammen beruehren (oder der Head ist
-ein Rebase des geprueften Heads mit gleichen Code-Pfaden) und je eine `format`- und eine
-`filtered`-Zeile den Head nennen (die Ausnahme aus `.agents/rules/pr.md` § "Test Runs"; ein
-Kommentar-Fix in einer Codedatei zaehlt nicht, er braucht einen neuen vollen Lauf); liegt nach dem
-geprueften Kopf Code oder Testdateien von `main` (das Base bewegt sich), aber `test-pure-catch-up.ps1` beweist einen reinen Nachzug, bleibt der
-volle Lauf stehen (auch fuer das `Base`), `format` und `filtered` zum Head sind faellig; ein Diff ohne
-Code genuegt mit einer
-`format`-Zeile fuer den Head. Commits, die nur die Zeilen-Datei einer Review-Runde
+die nicht voneinander abstammen. Gruen, wenn: die neueste `filtered`- oder `full`-Zeile
+den aktuellen Head nennt (voll oder als Praefix ab 7 Zeichen) — die betroffenen Tests plus Waechterklassen am
+Merge-Head (`.agents/rules/pr.md` § "Test Runs"); ein voller Lauf enthaelt sie. Ein Diff ohne Code genuegt mit
+einer `format`-Zeile fuer den Head; eine `filtered`-Zeile zaehlt dort nicht, eine `full`-Zeile am Head schon. Commits, die nur die Zeilen-Datei einer Review-Runde
 (`docs/decisions/*-ledger.jsonl`) beruehren, brauchen keine Laufzeile: folgen nach dem zuletzt
-geprueften Commit nur solche, darf die `full`-Zeile, die `format`- und `filtered`-Zeile der Ausnahme
-oder die `format`-Zeile eines Diffs ohne Code den Commit davor nennen. Die Commits danach kommen auf
-beiden Wegen aus derselben Quelle: `-CommitsPath`, sonst die Arbeitskopie unter `-Root`, wenn sie
-beide Heads haelt, sonst der Forge; im Pfad ohne Code zaehlt ein Rebase nach der `format`-Zeile
-nicht. Ein Merge von `main` in den Branch zaehlt mit seinem Diff gegen den ersten Elternteil, also
-mit dem, was `main` mitbringt: nur Dateien ohne Code wie ein Doku-Commit, fremder Code wie eigener. Ohne Code sind Markdown, `docs/`, `.gitignore` und die Einstellungen von
+geprueften Commit nur solche, darf die Zeile den Commit davor nennen. Jeder andere Commit danach — Doku, Tests,
+Rebase, Nachzug des Basis-Branches — braucht eine neue Zeile zum Head. Die Commits danach kommen aus
+`-CommitsPath`, sonst der Arbeitskopie unter `-Root`, wenn sie beide Heads haelt, sonst dem Forge; ein Merge
+von `main` in den Branch zaehlt mit seinem Diff gegen den ersten Elternteil. Ohne Code sind Markdown, `docs/`, `.gitignore` und die Einstellungen von
 `check-terminology.ps1` (`.agents/config/terminology.yml`), die nur dieses Pruefskript liest, `LICENSE`, `CODEOWNERS`, die
 Issue-Vorlagen und die Dependabot-Einstellungen (nur `.yml`) unter `.github/` (nicht die
 Workflows) und, nur in einem Consumer (der Baum traegt das Sync-Manifest `manifest.json` in `.agents/`: online am Head des PRs,
@@ -345,29 +337,28 @@ offline unter `-Root`; ein Repo ohne es gilt als Playbook), diese Dateien einer 
 bleiben sie Code. Den Stempel liest die Pruefung erst bei der ersten solchen Datei, die sie sieht;
 `.gitattributes` und
 `.editorconfig` zaehlen als Code, weil das eine die Zeilenenden beim Checkout umschreibt und das
-andere Analyzer-Stufen setzt, an denen ein .NET-Build scheitert. Eine `full`-Zeile zaehlt nur, wenn
+andere Analyzer-Stufen setzt, an denen ein .NET-Build scheitert. Eine `filtered`-Zeile zaehlt nur, wenn
+`<selected>` nicht 0 ist. Eine `full`-Zeile zaehlt nur, wenn
 `<selected>` plus die
 plattformgebunden uebersprungenen Tests (`skipped <n>` hinter der Zaehlung, `.agents/rules/pr.md`
 § "Test Runs") `<total>` ergibt und `<selected>` nicht 0 ist; sonst ist sie ein Teillauf und faellt
 heraus. Alle herangezogenen Zeilen sagen `red: 0`; das `Base` jeder herangezogenen
-`full`-Zeile ist der aktuelle Head des Basis-Branches, oder der Basis-Branch ist seither nur um
+`filtered`- oder `full`-Zeile ist der aktuelle Head des Basis-Branches, oder der Basis-Branch ist seither nur um
 Dateien ohne Code weitergezogen (Diff `Base..Basis-Head` aus der Arbeitskopie unter `-Root`, sonst
-online aus dem Compare des Forge); sonst "main moved since the full run", ausser ein bewiesener reiner Nachzug deckt dieses Base (offline mit `-BaseSha`).
+online aus dem Compare des Forge); sonst "main moved since the test run" (offline mit `-BaseSha`).
 Nur im Playbook (ein Baum ohne Sync-Marke) sind auch die Steckbriefe `consumers/*.yml` ohne Code, statt des
-vollen Laufs prueft der Autor sie mit `check-consumer-manifests.ps1`; in einem Consumer bleiben sie Code.
+Testlaufs prueft der Autor sie mit `check-consumer-manifests.ps1`; in einem Consumer bleiben sie Code.
 Jede Plattform, die das Feld `**Full run:**` der `CLAUDE.md` des Repos am
 PR-Head oder am Head des Basis-Branches nennt (gelesen ueber `get-audit-settings.ps1`; online beide
 vom Forge, offline mit `-ClaudePath` und `-BaseClaudePath`; so kann ein PR eine Plattform weder
-streichen noch ohne Lauf hinzufuegen), hat ihre neueste `full`-Zeile fuer denselben Head wie die
-neueste (sieben Zeichen und der volle SHA eines Commits sind derselbe Head) oder fuer einen aelteren,
-nach dem die Ausnahme oben fuer sich haelt — die Ausnahme gilt je Plattform —, nach dem
-Plattform-Feld der Laufzeile, beide
-Listen nach der einen Plattform-Regel von `get-audit-settings.ps1` getrennt (Liste bis zum ersten
+streichen noch ohne Lauf hinzufuegen), hat ihre neueste `filtered`- oder `full`-Zeile fuer den Head, gehalten
+wie oben, nach dem Plattform-Feld der Laufzeile, beide Listen
+nach der einen Plattform-Regel von `get-audit-settings.ps1` getrennt (Liste bis zum ersten
 Satzende, `,` `+` `/` `&` `and` `und`, erstes Wort je Eintrag, Gross- und Kleinschreibung egal);
 fehlt eine, ist das Gate rot, ausser unter "How tested" steht `Not run: <platform>, <reason>` — dann
 besteht es mit Warnung (`WARN`, im JSON `Warning`). Der Grund beginnt nach dem ersten Komma; mehrere
 Plattformen einer `Not run:`-Zeile stehen darum mit `and`, `/`, `+` oder `&` verbunden
-(`Not run: Linux and macOS, <reason>`). Die Plattform-Pruefung laeuft nur, wo eine `full`-Zeile
+(`Not run: Linux and macOS, <reason>`). Die Plattform-Pruefung laeuft nur, wo eine Test-Laufzeile
 traegt: auf dem Weg `format` (Diff ohne Code) entfaellt sie. Und ein APPROVED eines anderen Kontos als des Autors
 liegt vor oder eine Zeile `Review-Verdict: approve <sha>` in einer Review oder einem PR-Kommentar
 eines anderen Kontos; im Gleiches-Konto-Fall (`.agents/rules/review.md` § "Review Comments") zaehlt
@@ -379,8 +370,7 @@ einen reinen Nachzug des Basis-Branches beweist, Zeilen-Dateien dazwischen und e
 `VERSION` und `CHANGELOG.md` mit beiden Seiten eingeschlossen (`.agents/rules/review.md` § "Review
 Comments"); der Beweis braucht die Arbeitskopie unter `-Root`
 mit diesem Commit, dem Head und dem Basis-Head, offline dazu `-BaseSha`. Der Befund nennt alte und
-neue Basis, die patch-id und dass der volle Lauf stehen bleibt (Pruefung 1, reiner Nachzug): der
-Beweis ersetzt das Review, die Lauf-Pruefungen oben bleiben. Ebenso gilt ein
+neue Basis und die patch-id: der Beweis ersetzt das Review, die Lauf-Pruefungen oben bleiben. Ebenso gilt ein
 aelteres Verdikt, wenn danach nur `suggestion`-Blocks des Reviews mit dem Verdikt kamen, je woertlich
 eingespielt oder weggelassen, gemischt mit Zeilen-Dateien und reinem Nachzug — das beweist
 `test-applied-suggestions.ps1` je Konto aus dessen Reviews und den Review-Kommentaren des PRs
