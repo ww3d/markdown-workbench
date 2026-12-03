@@ -13,7 +13,7 @@ entstehen; `jq` dekodiert nur noch Hook-Ausgaben. Die Fixtures entstehen einmal 
 Abschnitt arbeitet auf einer eigenen Kopie. `--jobs N` laesst N Abschnitte zugleich laufen
 (Vorgabe: die nutzbaren Kerne), die groessten zuerst; Abschnittsnamen ohne `.sh` waehlen einzelne
 aus. Ein Abschnitt, der Zeit misst, traegt im Kopf `# hook-tests: run alone` und laeuft allein nach
-den anderen (heute `guard-kill-timing` und `guard-shared-tmp-timing`). Am Ende stehen die Zeit je Abschnitt und eine Summenzeile; ein Abschnitt ohne Ergebniszeile
+den anderen (heute `guard-kill-timing`, `guard-shared-tmp-timing` und `session-state-limit`). Am Ende stehen die Zeit je Abschnitt und eine Summenzeile; ein Abschnitt ohne Ergebniszeile
 zaehlt als rot. Exit 0 ist gruen, 1 rot oder ohne Fixtures, 2 ein Aufruffehler (Option, Abschnitt
 unbekannt oder doppelt genannt, bash aelter als 5).
 
@@ -76,6 +76,9 @@ Sessions und Helfer-Ergebnisse woertlich, die Zeitgrenze und jeden fail-open-Fal
 Erkennung einer Helfer-Verdichtung an ihren drei Signalen. `cases/compact-state-restore-carriers.sh`
 deckt die Traeger der letzten Sicherung: was kein Traeger haelt, und welche Traeger eine fremde Hand
 seit `checked` geaendert hat, ohne die eigenen Schreibaufrufe (MCP und `gh` per Bash).
+`cases/inbox.sh` deckt das Eingangsbuch von rc
+([ww3d/playbook#750](https://github.com/ww3d/playbook/issues/750)) mit einem Doppel fuer `rc`: Quittieren je Art, rc
+fehlt oder verweigert, das Nachholen, die fuenf Start-Quellen, die Restore-Datei und was das Sichern selbst schliesst.
 `cases/require-rule-read-compact-lock.sh` deckt die Sperre mit ihren zwei Forderungen
 (`need=compact.restore`, `need=chat`; ohne `chat.md` im Projekt nur die erste), ohne Helfer: `Agent` und `Task` sind gesperrt wie jeder andere Aufruf,
 dazu Ventil, Zug-Zaehler, Lesen in Teilen und das Netz fuer eine Sperre ohne Haupt-Grenze.
