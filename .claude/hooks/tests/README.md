@@ -79,6 +79,8 @@ seit `checked` geaendert hat, ohne die eigenen Schreibaufrufe (MCP und `gh` per 
 `cases/inbox.sh` deckt das Eingangsbuch von rc
 ([ww3d/playbook#750](https://github.com/ww3d/playbook/issues/750)) mit einem Doppel fuer `rc`: Quittieren je Art, rc
 fehlt oder verweigert, das Nachholen, die fuenf Start-Quellen, die Restore-Datei und was das Sichern selbst schliesst.
+`cases/instance-takeover.sh`, `cases/instance-takeover-runs.sh` und `cases/instance-hour-list.sh` rufen die Tests der Instanz unter `instance/tests/` auf,
+damit der volle Lauf sie erreicht; ohne `instance/` laeuft in ihnen nichts.
 `cases/require-rule-read-compact-lock.sh` deckt die Sperre mit ihren zwei Forderungen
 (`need=compact.restore`, `need=chat`; ohne `chat.md` im Projekt nur die erste), ohne Helfer: `Agent` und `Task` sind gesperrt wie jeder andere Aufruf,
 dazu Ventil, Zug-Zaehler, Lesen in Teilen und das Netz fuer eine Sperre ohne Haupt-Grenze.
