@@ -23,7 +23,7 @@ Stil der Docs: `.agents/rules/docs.md` § "Documentation".
 Den Merge der Sync-PRs regelt `controller-mode` § "Schritt 5: Merge".
 
 Consumer mit eigenem Format- oder Lint-Gate (prettier, ESLint, StyleCop o. ae.) muessen die
-gesyncten Pfade (`AGENTS.md`, `.agents/rules/`, `.agents/core-rules.json`, `.claude/`,
+gesyncten Pfade (`AGENTS.md`, `.agents/rules/`, `.claude/`,
 `docs/common/`, `.agents/tech/*.md`, `scripts/common/`, `.agents/manifest.json`) von diesem Gate
 ausnehmen (z. B. via `.prettierignore`).
 
