@@ -257,8 +257,11 @@ body is one line — no checkbox renders, every checklist reader sees nothing op
   outside the place and the section every byte stays, and the line count may move by the section's own delta only;
   `-Status` refreshes the section alone and writes nothing where only `As of` would change, `-Status -Create` adds it
   (`-Hand` the alert above it); a broken marker pair is a warning and leaves the section alone, `-Status` throws;
-- writes the body as a JSON file (`gh api --method PATCH --input`), compares what GitHub stored with
-  what it sent and writes the original back on a mismatch, exit 1 - but only while the stored body is still ours: one edited again since stays, nothing is written back.
+- refuses a body over 262,144 bytes of UTF-8 before the write, naming size and largest sections, and warns
+  from 200,000 bytes on: over the limit GitHub answers success and stores nothing (ww3d/playbook#787);
+- writes the body as a JSON file (`gh api --method PATCH --input`), reads the issue again and compares that with
+  what it sent, exit 1 on a mismatch; the original is written back only while the stored body is still ours: one
+  edited again since stays, nothing is written back.
 
 Line endings stay per line. The footer the server sets under an agent's body is no mismatch.
 `-WhatIf` shows the change without writing.
