@@ -82,5 +82,9 @@ Together they are the stack's full run.
 Node's built-in test runner (`node --test`) against `*.test.ts` (`*.test.js` for a plain-JavaScript
 project), run straight from source — no build before the tests.
 
+Run limit (`.agents/rules/pr.md` § "Test Runs"): `node --test` has a limit per test only,
+`--test-timeout=<ms>` (default: none), and none for the whole run; Vitest likewise, with
+`testTimeout` and `hookTimeout`. The value is 180000 or less.
+
 No test sleeps or waits on the real clock (`.agents/rules/code.md` § "Tests and Time"): timers run
 under the runner's `mock.timers` (`enable()`, then `tick()`), which moves time by hand.
