@@ -353,7 +353,7 @@ plattformgebunden uebersprungenen Tests (`skipped <n>` hinter der Zaehlung, `.ag
 heraus. Alle herangezogenen Zeilen sagen `red: 0`; das `Base` jeder herangezogenen
 `filtered`- oder `full`-Zeile ist der aktuelle Head des Basis-Branches, oder der Basis-Branch ist seither nur um
 Dateien ohne Code weitergezogen (Diff `Base..Basis-Head` aus der Arbeitskopie unter `-Root`, sonst
-online aus dem Compare des Forge); sonst "main moved since the test run" (offline mit `-BaseSha`).
+online aus dem Compare des Forge); sonst "main moved since the test run" (offline mit `-BaseSha`). Ist der Basis-Branch ohne Konflikt weitergezogen, holt der Merger ihn lokal in den PR-Head und testet den Merge-Stand einmal; `-MergeSha <sha>` nimmt dessen Laufzeile als Laufzeile des Heads, wenn der Commit genau PR-Head und Basis-Head zu Eltern hat und seinen Baum gleich dem von `git merge-tree --write-tree` hat (keine eigene Konfliktaufloesung, keine Zusatzaenderung); das Approve bleibt am PR-Head.
 Nur im Playbook (ein Baum ohne Sync-Marke) sind auch die Steckbriefe `consumers/*.yml` ohne Code, statt des
 Testlaufs prueft der Autor sie mit `check-consumer-manifests.ps1`; in einem Consumer bleiben sie Code.
 Jede Plattform, die das Feld `**Full run:**` der `CLAUDE.md` des Repos am
