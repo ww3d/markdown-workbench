@@ -40,6 +40,7 @@ Read each file in full before the first action of its trigger type; without hook
 
 ## Working Mode
 
+- **Keep to the playbook, the skills and every rule and order of the maintainer** — in every session, whatever its role or place.
 - **Before any decision, search inside first** — our repos, libraries and tools — then outside; "not accessible" is no finished search: get access.
 - Run bulk and ending commands dry first; check every mass operation item by item.
 - Before changing memory or configuration, read it and keep a copy.
