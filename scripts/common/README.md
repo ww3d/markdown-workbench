@@ -211,6 +211,8 @@ lines new in the body of each tracking issue the PR body names (label `tracking`
 since the work began — the earlier of the PR's creation and its first commit's author date. That
 body history comes from the issue's edits, which GitHub serves over GraphQL only; where GraphQL is
 blocked the issue is reported `unavailable`. Lines are grouped into points (list item or paragraph);
+in an issue body only a point in the open-point form counts — an unticked box `- [ ]` or one of the three
+fixed forms below —, so the `> [!NOTE]` glance block, decision lines and prose are never carrier lines;
 a struck-through point or a ticked checkbox is delivered and left out. The exceptions in an
 issue body: the lines under its `## Hand-back` and `## Order` headings, up to the next level-1 or
 level-2 heading, are never new carrier lines — `## Hand-back` holds a steering session's state, no
