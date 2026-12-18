@@ -205,10 +205,10 @@ is unavailable, the run says `SOURCE UNAVAILABLE` and exits 1; otherwise it exit
 
 ## Moved fixes
 
-`find-moved-fixes.ps1 -Pr <n>` reads the PR, its files and its commits over REST and collects the
+`find-moved-fixes.ps1 -Pr <n>` reads the PR and its files over REST and collects the
 carrier lines the PR adds: lines its diff adds to `roadmap.md` / `backlog.md` under `docs/`, and
 lines new in the body of each tracking issue the PR body names (label `tracking`, or `-TrackingIssue`)
-since the work began — the earlier of the PR's creation and its first commit's author date. That
+after the PR opened (its `created_at` timestamp). That
 body history comes from the issue's edits, which GitHub serves over GraphQL only; where GraphQL is
 blocked the issue is reported `unavailable`. Lines are grouped into points (list item or paragraph);
 in an issue body only a point in the open-point form counts — an unticked box `- [ ]` or one of the three
@@ -235,7 +235,7 @@ name, or in prose — is not found; the reviewer's table "Verschobenes" stays th
 | `unavailable` | the source could not be read — `SOURCE UNAVAILABLE`, never an empty result |
 
 A tracking-issue hit also carries `Origin`: the edit that wrote its new lines (`edited <time> by
-<login>`), or the opening of an issue younger than the work. The body keeps no author per line, so
+<login>`), or the opening of an issue created after the PR opened. The body keeps no author per line, so
 a point a parallel PR of the same design added shows up as well; `Origin` tells the two apart.
 
 The foreign-repo form without an `owner/repo`, or naming the repository under check, stays a
@@ -344,7 +344,7 @@ von `main` in den Branch zaehlt mit seinem Diff gegen den ersten Elternteil. Ohn
 Issue-Vorlagen und die Dependabot-Einstellungen (nur `.yml`) unter `.github/` (nicht die
 Workflows) und, nur in einem Consumer (der Baum traegt das Sync-Manifest `manifest.json` in `.agents/`: online am Head des PRs,
 offline unter `-Root`; ein Repo ohne es gilt als Playbook), diese Dateien einer Playbook-Welle: `.agents/rules/index.json`,
-`.agents/session-kinds.json`, `.agents/state-labels.json`, das Sync-Manifest, `scripts/common/**`, die je Consumer erzeugte
+`.agents/session-kinds.json`, `.agents/state-labels.json`, `.agents/config/markers.json`, das Sync-Manifest, `scripts/common/**`, die je Consumer erzeugte
 `.claude/settings.json` und die Hooks der Welle samt `.claude/hooks/tests/` (auch was die Welle nur noch loescht, etwa die frueher gespiegelte Kernregel-Datei und die Einstellung des Abhak-Werkzeugs: der Loesch-Commit ist dort kein Code); im Playbook selbst
 bleiben sie Code. Den Stempel liest die Pruefung erst bei der ersten solchen Datei, die sie sieht;
 `.gitattributes` und
