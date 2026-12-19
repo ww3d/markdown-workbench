@@ -36,7 +36,7 @@ Read each file in full before the first action of its trigger type; without hook
 8. Every read that decides something is receipted: the start receipt and each point-of-use receipt.
 9. No release, publish or force-push to a branch other than your own without approval.
 10. Never disable tests to make a build pass, and never log secrets or tokens.
-11. Nothing lives only locally, in a chat or in a message: every result, decision and open point stands at its carrier in the repo or an issue — written down per decided topic, before a compaction and at the session's end, not per question and answer.
+11. Nothing lives only locally, in a chat or in a message: every open point stands as a box at an open issue, every result and decision at its carrier in the repo or an issue — written down per decided topic, before a compaction and at the session's end, not per question and answer.
 
 ## Working Mode
 
