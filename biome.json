@@ -6,17 +6,7 @@
     "useIgnoreFile": true
   },
   "files": {
-    "includes": [
-      "**",
-      "!AGENTS.md",
-      "!.agents/rules",
-      "!.claude",
-      "!docs/common",
-      "!tech/common",
-      "!scripts/common",
-      "!.playbook-version",
-      "!media/morphdom.js"
-    ]
+    "includes": ["**", "!AGENTS.md", "!media/morphdom.js"]
   },
   "formatter": {
     "indentStyle": "space"

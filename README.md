@@ -493,19 +493,22 @@ gh attestation verify markdown-workbench-<version>.vsix --repo ww3d/markdown-wor
 ## Build from source
 
 ```powershell
-pnpm install
-pnpm exec vsce package
+pnpm install --frozen-lockfile
+pnpm run package       # bundle into dist/ and create the vsix
 ```
 
-No build step; plain JavaScript. Dependencies: markdown-it,
-markdown-it-front-matter, shiki.
+Needs Node 26 or later. Dependencies: markdown-it, markdown-it-front-matter,
+shiki.
 
 ## Development
 
 ```powershell
 pnpm install --frozen-lockfile
-./build.ps1            # version check + coverage gate + package
+pnpm test              # node:test suites
+./build.ps1            # check, version check, coverage gate, package, integration tests
 ```
+
+The integration tests start a real VS Code (under Linux through `xvfb-run`).
 
 See `CONTRIBUTING.md` for the workflow, `docs/ARCHITECTURE.md` for how the
 pieces fit together and `docs/DECISIONS.md` for the decision log including

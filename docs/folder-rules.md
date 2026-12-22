@@ -1,8 +1,6 @@
 # Ordnerregeln: Verbotsliste, Sediment-Deckel, Ausnahmen
 
-Die Ausnahmedatei dieses Repos zu `.agents/rules/code.md` § "Folder Conventions". Die Regeln selbst
-stehen dort; hier steht nur, was fuer dieses Repo gilt, und jede Ausnahme mit ihrer Aufloesung
-(Traeger oder `permanent`).
+Die Ordnerregeln dieses Repos, und jede Ausnahme mit ihrer Aufloesung (Traeger oder `permanent`).
 
 ## Geltung
 
@@ -11,9 +9,8 @@ davor prueft diese Datei nicht; was dort auffaellt, steht als Ausnahme mit Traeg
 
 ## Verbotsliste
 
-Die Standardliste aus `.agents/rules/code.md` ohne Zusaetze: `Services`, `Helpers`, `Utils`,
-`Models`, `Interfaces`, `Extensions`, `Common`, `Misc`, `Shared`. `utils/` ist nach
-`tech/common/typescript.md` § "Folder Conventions" frei.
+Verboten sind die Ordnernamen `Services`, `Helpers`, `Utils`,
+`Models`, `Interfaces`, `Extensions`, `Common`, `Misc`, `Shared`. `utils/` ist frei.
 
 ## Sediment-Deckel
 
