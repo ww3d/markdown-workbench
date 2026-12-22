@@ -146,7 +146,7 @@ function carrySpan(doc, changes) {
 }
 
 /**
- * A line typed as the start of a table (REQ-005): a paragraph line of the
+ * A line typed as the start of a table: a paragraph line of the
  * preview whose content begins with `|`, with no delimiter row below it in the
  * same paragraph. Its
  * prefix is what precedes the content (quote markers, indent, a list marker on

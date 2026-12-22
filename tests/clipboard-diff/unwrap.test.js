@@ -95,7 +95,7 @@ test('findPlaceholders returns the 0-based line numbers of placeholder lines', (
   assert.deepStrictEqual(findPlaceholders(text), [1, 3]);
 });
 
-test('(counter-check, REQ-39) an ellipsis in running text is not a placeholder', () => {
+test('(counter-check) an ellipsis in running text is not a placeholder', () => {
   assert.strictEqual(placeholderRule('Das war ... erstaunlich.'), null);
   assert.strictEqual(placeholderRule('Wait... what'), null);
 });

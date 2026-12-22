@@ -1,5 +1,4 @@
-// CSV/TSV paste, extra-cell diagnostics with quick fix, number right-align
-// (REQ-042, REQ-048, REQ-053, REQ-054, REQ-066, REQ-068, REQ-069).
+// CSV/TSV paste, extra-cell diagnostics with quick fix, number right-align.
 
 const { test, beforeEach } = require('node:test');
 const assert = require('node:assert');
@@ -31,7 +30,7 @@ const paste = (doc, line, ch, text) =>
     {},
   );
 
-test('TSV paste is offered as an aligned table, pipes escaped (REQ-048)', async () => {
+test('TSV paste is offered as an aligned table, pipes escaped', async () => {
   const doc = new MockDocument('');
   const [edit] = await paste(doc, 0, 0, 'Name\tNote\nAda\ta|b\n');
   assert.strictEqual(
@@ -79,7 +78,7 @@ test('prose, a single CSV line, mid-line pastes and code blocks get no offer', a
 
 const X = '| a | b |\n|---|---|\n| 1 | 2 | 3 | 4 |\n| 5 | 6 |';
 
-test('cells beyond the header width are flagged (REQ-053, REQ-069)', () => {
+test('cells beyond the header width are flagged', () => {
   const doc = new MockDocument(X);
   vscode._docOpenListener(doc);
   const [d] = vscode._diagnostics.get(doc.uri.toString());
@@ -94,7 +93,7 @@ test('cells beyond the header width are flagged (REQ-053, REQ-069)', () => {
   assert.strictEqual(vscode._diagnostics.get(doc.uri.toString()), undefined);
 });
 
-test('the quick fix widens header and delimiter row (REQ-054)', () => {
+test('the quick fix widens header and delimiter row', () => {
   const doc = new MockDocument(X);
   vscode._docOpenListener(doc);
   const diags = vscode._diagnostics.get(doc.uri.toString());
@@ -122,7 +121,7 @@ test('the quick fix widens header and delimiter row (REQ-054)', () => {
 
 const N = '| n | amount |\n|---|---|\n| a | 1,200 |\n| b | 3.5 |\n| c |  |';
 
-test('a number column without alignment gets the right-align action (REQ-042, REQ-066)', () => {
+test('a number column without alignment gets the right-align action', () => {
   const doc = new MockDocument(N);
   const actions = vscode._codeActionProvider.provideCodeActions(
     doc,

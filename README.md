@@ -523,16 +523,15 @@ Publishing to the VS Code Marketplace is planned as the future install path
 the Releases page:
 
 Download the latest `.vsix` from the
-[Releases page](https://github.com/ww3d/markdown-workbench/releases) (every
-green build on `main` publishes one), then:
+[Releases page](https://github.com/ww3d/markdown-workbench/releases), then:
 
 ```sh
 code --install-extension markdown-workbench-<version>.vsix
 ```
 
-Each release ships the vsix as a direct download plus `SHA256SUMS.txt`, and
-the vsix carries a build-provenance attestation. To verify it came from this
-repo's CI before installing:
+Each release ships the vsix as a direct download plus `SHA256SUMS.txt`.
+Releases up to 0.35.1 also carry a build-provenance attestation, which you can
+verify before installing:
 
 ```sh
 gh attestation verify markdown-workbench-<version>.vsix --repo ww3d/markdown-workbench
@@ -541,19 +540,22 @@ gh attestation verify markdown-workbench-<version>.vsix --repo ww3d/markdown-wor
 ## Build from source
 
 ```powershell
-pnpm install
-pnpm exec vsce package
+pnpm install --frozen-lockfile
+pnpm run package       # bundle into dist/ and create the vsix
 ```
 
-No build step; plain JavaScript. Dependencies: markdown-it,
-markdown-it-front-matter, shiki.
+Needs Node 26 or later. Dependencies: markdown-it, markdown-it-front-matter,
+shiki.
 
 ## Development
 
 ```powershell
 pnpm install --frozen-lockfile
-./build.ps1            # version check + coverage gate + package
+pnpm test              # node:test suites
+./build.ps1            # check, version check, coverage gate, package, integration tests
 ```
+
+The integration tests start a real VS Code (under Linux through `xvfb-run`).
 
 See `CONTRIBUTING.md` for the workflow, `docs/ARCHITECTURE.md` for how the
 pieces fit together and `docs/DECISIONS.md` for the decision log including

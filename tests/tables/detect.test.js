@@ -1,4 +1,4 @@
-// Table detection (REQ-003, REQ-004, REQ-005, E10), checked against the preview's
+// Table detection (E10), checked against the preview's
 // own parser: markdown-it must find the same tables with the same cells.
 
 const { test } = require('node:test');
@@ -79,7 +79,7 @@ const CORPUS = [
   '| a\u3000| \u00a0b |\n|---|---|',
 ];
 
-test('the model finds the same tables and cells as the preview (REQ-003)', () => {
+test('the model finds the same tables and cells as the preview', () => {
   for (const text of CORPUS)
     assert.deepStrictEqual(modelTables(text), previewTables(text), text);
 });
@@ -146,12 +146,12 @@ const HTML = [
   '| a | b |\n|---|---|\n<span>x</span>',
 ];
 
-test('HTML blocks hold no table and end one like in the preview (REQ-003)', () => {
+test('HTML blocks hold no table and end one like in the preview', () => {
   for (const text of HTML)
     assert.deepStrictEqual(modelTables(text), previewTables(text), text);
 });
 
-test('lists, lazy lines and quotes yield the preview tables (REQ-003)', () => {
+test('lists, lazy lines and quotes yield the preview tables', () => {
   for (const text of CONTAINERS)
     assert.deepStrictEqual(modelTables(text), previewTables(text), text);
 });
@@ -163,7 +163,7 @@ test('a table is found from any of its lines, not from outside it', () => {
   for (const line of [0, 1, 5, 6]) assert.strictEqual(findTable(d, line), null);
 });
 
-test('rows behind a prefix carry it verbatim (REQ-004)', () => {
+test('rows behind a prefix carry it verbatim', () => {
   const d = doc('- item\n\n  > | a | b |\n  > |---|---|\n  > | 1 | 2 |');
   const t = findTable(d, 4);
   assert.deepStrictEqual(
@@ -185,7 +185,7 @@ test('no table inside a fence or the frontmatter (E10)', () => {
   assert.strictEqual(pipeHeaderAt(d, 5), null);
 });
 
-test('a line starting with | and no delimiter row is a typed header (REQ-005)', () => {
+test('a line starting with | and no delimiter row is a typed header', () => {
   const d = doc('> | Name | Age\ntext');
   const head = pipeHeaderAt(d, 0);
   assert.strictEqual(head.prefix, '> ');
@@ -487,7 +487,7 @@ function randomDoc(rand) {
   return (rand() < 0.5 ? ['x', ''] : []).concat(lines).join('\n');
 }
 
-test('random documents yield the preview tables (REQ-003, seeds 1-3)', () => {
+test('random documents yield the preview tables (seeds 1-3)', () => {
   for (const seed of [1, 2, 3]) {
     let a = seed;
     const rand = () => {

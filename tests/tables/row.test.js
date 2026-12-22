@@ -1,4 +1,4 @@
-// Row splitting of the table model (REQ-001, REQ-002) and the delimiter row.
+// Row splitting of the table model and the delimiter row.
 
 const { test } = require('node:test');
 const assert = require('node:assert');
@@ -12,11 +12,11 @@ const {
 
 const texts = (line) => parseRow(line).cells.map((c) => c.text);
 
-test('an escaped pipe stays cell content and does not split (REQ-001)', () => {
+test('an escaped pipe stays cell content and does not split', () => {
   assert.deepStrictEqual(texts('| a \\| b | c |'), ['a \\| b', 'c']);
 });
 
-test('an unescaped pipe inside a code span splits like markdown-it (REQ-002)', () => {
+test('an unescaped pipe inside a code span splits like markdown-it', () => {
   assert.deepStrictEqual(texts('| `x|y` | z |'), ['`x', 'y`', 'z']);
 });
 

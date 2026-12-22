@@ -188,7 +188,7 @@ planned TypeScript migration (including .d.ts) without re-tooling; it
 requires Node 22+. Tests use
 node:test with a hand-rolled vscode mock (editable documents/editors) and
 a DOM mock that executes the webview script headlessly; c8 gates coverage
-in CI. Build tasks live in `build.ps1` (Test / Coverage / Build / Package /
+in `build.ps1`. Build tasks live in `build.ps1` (Test / Coverage / Build / Package /
 All).
 
 **Entry-export trap (found 0.24.1, broken since 0.23.0):** Rolldown's CJS
@@ -221,7 +221,7 @@ temp directory outside the repo (no node_modules on Node's upward search
 path - the installed topology), drives the bundle through the vscode mock
 and asserts real Shiki output for every one of the 18 bundled languages
 (inline colors, no `language-*` fallback). It runs as its own step right
-after the bundle in `build.ps1`, i.e. in CI's Package task.
+after the bundle in `build.ps1`.
 
 ## 22. Out of scope (deliberate, revisit on demand)
 
@@ -253,7 +253,7 @@ Three coordinated structural changes, no behavior change:
   unchanged. No new abstractions - the boundaries follow the functions that
   were already there. `_internal` test exports moved with their code; the
   test `loadFresh` helper now drops the whole `src/` graph so each module
-  re-binds the `vscode` mock consistently. _(Addendum, state audit 2026-09-29T2304Z: `render.js`, `views.js` and
+  re-binds the `vscode` mock consistently. _(Addendum, 2026-09-29T2304Z: `render.js`, `views.js` and
   `editing.js` were later split into the folders `src/render/`, `src/views/` and
   `src/editing/` (#91); `docs/ARCHITECTURE.md` § "Module layout" holds the current
   layout.)_
@@ -688,7 +688,7 @@ open only while its heading is still on the chain, otherwise closes it.
 a small gap (`topBarsScrollMargin`, pure/unit-tested; the stylesheet default
 `1.2em` is reproduced when both bars are hidden), and `navigateToHash` subtracts
 the same offset so an anchor jump lands _below_ the bars, not behind them
-_(Addendum, state audit 2026-09-29T2304Z: superseded by #36 - the bar height is computed from fixed geometry, never
+_(Addendum, 2026-09-29T2304Z: superseded by #36 - the bar height is computed from fixed geometry, never
 measured, and `--toc-scroll-margin` is a constant written once.)_ (the
 sticky-scroll dynamic-height caveat is inherent and shared with VS Code: the
 offset uses the current stack height, not the target section's). The bars fill
@@ -785,7 +785,7 @@ of PR #46; a pre-existing gap, taken in the same PR.
   so the extension activates to deserialize it.
 - **State is the document URI, persisted webview-side.** VS Code only persists
   what the webview writes via `setState`, so the document URI rides the `config`
-  message (`views.js`; today `src/views/wire.js`, addendum state audit
+  message (`views.js`; today `src/views/wire.js`, addendum
   2026-09-29T2304Z) and the webview stores it (`vscode.setState`). The
   serializer's `deserializeWebviewPanel(panel, state)` reads `state.documentUri`,
   reopens the document and re-wires the panel through the **same**
@@ -833,7 +833,7 @@ fired callbacks throughout a drag. It was struck entirely; the single rAF trigge
 is what remains.
 
 **TOC chevrons with sticky manual state (#48).** Entries with children get an
-expand/collapse twistie. _(Addendum, state audit 2026-09-29T2304Z: superseded by #43 - the twistie is a real
+expand/collapse twistie. _(Addendum, 2026-09-29T2304Z: superseded by #43 - the twistie is a real
 codicon node, and its hit test an exact node check.)_ To keep the hot path clean it is a pure CSS `::before`
 on the entry (no per-entry node), rotated via `:has(> .toc-sublist:not(.toc-collapsed))`
 reading the sibling sublist's state; the click is delegated on the panel (one
@@ -867,7 +867,7 @@ recalc over the whole document.
 **Compute the height, never measure it.** The bars have fixed heights in the
 stylesheet (`#breadcrumb` 28px, `.sticky-row` 22px, `box-sizing: border-box`),
 mirrored by `BREADCRUMB_HEIGHT_PX` / `STICKY_ROW_HEIGHT_PX` in `webview.js` (a
-contract test asserts they stay in sync) _(Addendum, state audit 2026-09-29T2304Z: no such test exists at
+contract test asserts they stay in sync) _(Addendum, 2026-09-29T2304Z: no such test exists at
 `98f7590` - the tests check the JS constants only, the CSS-against-JS test is carried in
 #97.)_ The stack height is `rows x
 STICKY_ROW_HEIGHT_PX` - pure arithmetic, so there is **no `getBoundingClientRect`
@@ -1443,8 +1443,8 @@ reads the clipboard - typically an AI answer - as **baseline -> candidate** in t
 diff editor: the file (or the selection, or the section the clipboard replaces) on the
 left, an editable candidate on the right, and **Apply Candidate** writes it back. The
 design round ran on #82 (tracking issue #88); everything below ships in one PR. Code
-lives in its own subject folder `src/clipboard-diff/` (the folder rules forbid more flat
-files in `src/`), tests mirror it in `tests/clipboard-diff/`.
+lives in its own subject folder `src/clipboard-diff/` (code is foldered by subject, no more
+flat files in `src/`), tests mirror it in `tests/clipboard-diff/`.
 
 **The candidate is an in-memory file system.** A `FileSystemProvider` under the scheme
 `markdown-workbench-clipboard` serves the candidate page (and the selection page) from a
@@ -1554,7 +1554,7 @@ writes through to its range). No proposed API, no `diffEditor.revert` with argum
 **Shared primitives moved, not copied.** `CHECKBOX_RE` (from `views.js`) and the table
 reflow (`splitRow` / `isSeparatorRow` / `reflowTable`, from `editing.js`) now live in the
 vscode-free `src/markdown/syntax.js`; `render.js` requires `vscode` only inside
-`shikiTheme`. _(Addendum, state audit 2026-09-29T2304Z: the table reflow moved on into the table model,
+`shikiTheme`. _(Addendum, 2026-09-29T2304Z: the table reflow moved on into the table model,
 `src/tables/format.js` (#49); `syntax.js` keeps `CHECKBOX_RE` and `checkboxBoxPos`, and
 the vscode-free markdown-it instance is `src/render/parser.js`.)_ The pure modules of the clipboard diff reuse the preview's own markdown-it
 instance and run under `node --test` without the vscode mock.
@@ -1600,7 +1600,6 @@ notes from the implementation are at the end.
 | Anlass         | ww3d/markdown-workbench#86                                                                                                                      |
 | Tracking Issue | ww3d/markdown-workbench#90                                                                                                                      |
 | Runde          | Design-Session `design-mw-86`, Entscheider: Maintainer direkt im Chat (Controller `ctrl-markdown-workbench-1` hatte die Runde an ihn abgegeben) |
-| Audit-Gate     | `audit/ist-stand-2026-09-27T2058Z.md`                                                                                                           |
 | Review-Modus   | `hard v4` (Vorschlag der Session; der Maintainer hat die Runde danach ohne Einwand geschlossen)                                                 |
 
 Ablage im Repo: Das Repo fuehrt keine `docs/decisions/`; der dev-PR traegt den Inhalt als neuen
@@ -1757,7 +1756,7 @@ Excel mit geschuetzten `|`.
   `row.js`, `blocks.js`, `detect.js`, `width.js`, `format.js`, `grid-ops.js`,
   `sort.js`, `csv.js`), `src/editing/` ruft nur die Zweige auf. Weil der PR
   `src/editing.js` anfasst, wurde es vorher nach Fach in `src/editing/` aufgeteilt
-  (Grenze 300 Zeilen je Einheit, `.agents/rules/code.md`); ebenso `src/render.js` und
+  (Grenze 300 Zeilen je Einheit); ebenso `src/render.js` und
   `src/views.js`.
 - **Randlose Zeile mit Listen-Anfang:** Beim Ausrichten einer randlosen Tabelle wuerde
   eine erste Zelle wie `*` oder `1.` mit Fuellleerzeichen zu `* | x`, und markdown-it
@@ -1805,7 +1804,7 @@ Excel mit geschuetzten `|`.
   `src/markdown/syntax.js` verlegt, dieser Eintrag ersetzt ihn durch das Tabellenmodell. Die eine
   Funktion ist jetzt `reflowTable` in `src/tables/format.js`; Distribute/Consolidate und die
   Stil-Angleichung des Clipboard-Diffs rufen beide sie, `syntax.js` behaelt nur `CHECKBOX_RE`.
-  _(Nachtrag State Audit 2026-09-29T2304Z: Distribute/Consolidate rufen nicht `reflowTable`,
+  _(Nachtrag 2026-09-29T2304Z: Distribute/Consolidate rufen nicht `reflowTable`,
   sondern je Tabelle `toGrid`/`formatGrid` (`reflowTableCommand`), nur die Stil-Angleichung
   ruft `reflowTable`; `syntax.js` behaelt ausserdem `checkboxBoxPos`.)_ Die
   markdown-it-Instanz ohne `vscode`, die #48 ueber ein spaetes `require` in `render.js` erreichte,

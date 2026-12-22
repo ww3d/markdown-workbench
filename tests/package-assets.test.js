@@ -142,10 +142,10 @@ test('the six tab-action icons are packaged', () => {
 });
 
 test('build.ps1 dependency preflight: implicit restore locally, fail-fast in CI / -NoRestore', () => {
-  // Contract only (PowerShell is not executed headlessly; CI exercises the CI
-  // branch for real). The preflight detects a missing/stale node_modules, then:
-  // locally restores with a frozen pnpm install (announced), but in CI or with
-  // -NoRestore fails fast; a failed restore aborts with pnpm's exit code.
+  // Contract only (PowerShell is not executed headlessly). The preflight detects
+  // a missing/stale node_modules, then: locally restores with a frozen pnpm
+  // install (announced), but with $env:CI set or -NoRestore fails fast; a failed
+  // restore aborts with pnpm's exit code.
   const script = fs.readFileSync(path.join(repoRoot, 'build.ps1'), 'utf8');
   assert.match(
     script,
@@ -173,7 +173,7 @@ test('build.ps1 dependency preflight: implicit restore locally, fail-fast in CI 
     'the marker is compared with the pnpm lockfile',
   );
   // The install marker is a dotfile; Get-Item needs -Force on Linux or it throws
-  // "Could not find item" on the hidden file (regression that broke CI).
+  // "Could not find item" on the hidden file (regression).
   assert.match(
     script,
     /Get-Item \$installed -Force/,

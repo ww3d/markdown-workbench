@@ -1,4 +1,4 @@
-// Aligning (REQ-010 to REQ-013, REQ-022, REQ-032, REQ-039, REQ-043).
+// Aligning.
 
 const { test } = require('node:test');
 const assert = require('node:assert');
@@ -14,7 +14,7 @@ const {
 const tableOf = (lines) => findTable(linesDoc(lines), 0);
 const fmt = (lines, mode) => formatGrid(toGrid(tableOf(lines)), { mode }).lines;
 
-test('distribute pads to the widest cell, consolidate uses single spaces (REQ-010)', () => {
+test('distribute pads to the widest cell, consolidate uses single spaces', () => {
   const src = ['|a|b \\| c|', '|-|:-:|', '|long|x|'];
   assert.deepStrictEqual(fmt(src, 'distribute'), [
     '| a    | b \\| c |',
@@ -28,7 +28,7 @@ test('distribute pads to the widest cell, consolidate uses single spaces (REQ-01
   ]);
 });
 
-test('a borderless table stays borderless (REQ-012)', () => {
+test('a borderless table stays borderless', () => {
   assert.deepStrictEqual(fmt(['a|bb', '-|-', 'ccc|d'], 'distribute'), [
     'a   | bb',
     '--- | ---',
@@ -36,7 +36,7 @@ test('a borderless table stays borderless (REQ-012)', () => {
   ]);
 });
 
-test('alignment colons survive both modes (REQ-013, REQ-043)', () => {
+test('alignment colons survive both modes', () => {
   for (const mode of ['distribute', 'consolidate'])
     assert.strictEqual(
       fmt(['| a | b | c |', '|:-|-:|:-:|'], mode)[1].replace(/-+/g, '-'),
@@ -44,7 +44,7 @@ test('alignment colons survive both modes (REQ-013, REQ-043)', () => {
     );
 });
 
-test('short rows are filled, extra cells kept (REQ-032)', () => {
+test('short rows are filled, extra cells kept', () => {
   assert.deepStrictEqual(
     fmt(['| a | b |', '|---|---|', '| 1 |', '| 1 | 2 | 3 |'], 'distribute'),
     ['| a   | b   |', '| --- | --- |', '| 1   |     |', '| 1   | 2   | 3 |'],
@@ -79,7 +79,7 @@ test('CJK and emoji align by display width', () => {
   );
 });
 
-test('prefixes stay byte-identical (REQ-004)', () => {
+test('prefixes stay byte-identical', () => {
   const out = fmt(['  >\t|a|', '  >\t|-|', '  >\t|b|'], 'distribute');
   assert.ok(out.every((l) => l.startsWith('  >\t')));
 });
@@ -139,7 +139,7 @@ function randomTable(rand) {
   return lines;
 }
 
-test('aligning changes only spaces and delimiter dashes (REQ-011, seed 20260928)', () => {
+test('aligning changes only spaces and delimiter dashes (seed 20260928)', () => {
   const rand = rng(20260928);
   const strip = (line, isSep) =>
     isSep ? line.replace(/[ -]/g, '') : line.replace(/ /g, '');
@@ -175,7 +175,7 @@ test('aligning changes only spaces and delimiter dashes (REQ-011, seed 20260928)
   }
 });
 
-test('autoFormat consolidates above maxWidth, prefix included (REQ-039)', () => {
+test('autoFormat consolidates above maxWidth, prefix included', () => {
   const grid = toGrid(
     tableOf(['> | a | b |', '> |---|---|', `> | ${'x'.repeat(20)} | y |`]),
   );
@@ -191,7 +191,7 @@ test('autoFormat consolidates above maxWidth, prefix included (REQ-039)', () => 
   );
 });
 
-test('lineEdits replaces only the changed middle of changed lines (REQ-022)', () => {
+test('lineEdits replaces only the changed middle of changed lines', () => {
   const src = ['| a | b |', '|---|---|', '| 1 | 2 |', '| long | x |'];
   const grid = toGrid(tableOf(src));
   const aligned = formatGrid(grid, { mode: 'distribute' }).lines;

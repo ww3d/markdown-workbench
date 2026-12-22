@@ -3,7 +3,6 @@
 # is a self-contained bundle; the src/ sources are bundled into it. The
 # media/webview.js and media/webview.css assets are NOT excluded: they run
 # in the webview (not the host) and are loaded at runtime via asWebviewUri.
-.github/**
 docs/**
 tests/**
 bench/**
@@ -23,19 +22,9 @@ biome.json
 coverage/**
 # VS Code downloads of the integration tests (@vscode/test-electron).
 .vscode-test/**
-# Repo records of the state audit, not extension content.
-audit/**
-backlog.md
-# Repo tooling that is no part of the extension: build/release scripts, the
-# files synced from the playbook and local agent scratch space.
+# Repo tooling that is no part of the extension.
 scripts/**
-.agent/**
-.agents/**
-.claude/**
-tech/**
 AGENTS.md
-CLAUDE.md
-.playbook-version
 # Exclude only the 256px design master; every other media/*.svg is a runtime
 # asset (tab-action command icons, webview glyphs) that must ship in the vsix.
 # This used to be an allowlist (exclude media/*.svg, re-add named files), but a

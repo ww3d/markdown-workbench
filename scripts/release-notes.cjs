@@ -42,7 +42,7 @@ module.exports = { extractReleaseNotes };
 
 // CLI: node scripts/release-notes.cjs <version> [changelogPath] [outFile]
 // Writes the extracted notes to outFile (or stdout). Exits non-zero on a
-// missing/empty section so a release job fails loudly instead of publishing
+// missing/empty section so a release fails loudly instead of publishing
 // blank notes.
 if (require.main === module) {
   const fs = require('node:fs');

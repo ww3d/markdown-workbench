@@ -3307,7 +3307,7 @@ test('the webview skeleton carries the breadcrumb, sticky-scroll and dropdown co
   assert.match(html, /id="breadcrumb"[^>]*tabindex="-1"/);
 });
 
-// Sort button in table headers (REQ-045, REQ-067 of docs/tasks/90-table-editing.md).
+// Sort button in table headers.
 function sortButton(line, col) {
   const table = { dataset: { line: String(line) } };
   const btn = { dataset: { col: String(col) } };

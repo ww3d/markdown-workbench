@@ -489,7 +489,7 @@ for (const id of [
   });
 }
 
-// Preview sort (REQ-045 to REQ-046, REQ-067 of docs/tasks/90-table-editing.md).
+// Preview sort.
 test('render carries the document version and config the previewSort flag', async () => {
   const { vscode, doc, panel } = setup();
   await vscode._customEditorProvider.resolveCustomTextEditor(doc, panel);
