@@ -1,4 +1,4 @@
-// "Save As" on the candidate (REQ-59, docs/DECISIONS.md #48): for a scheme
+// "Save As" on the candidate (docs/DECISIONS.md #48): for a scheme
 // that is neither `file` nor `vscodeUserData` VS Code opens its simplified
 // dialog inside the window, which resolves the default target through our
 // FileSystemProvider. The case checks that the target it asks for is the

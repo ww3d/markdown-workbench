@@ -3,7 +3,7 @@
 Three diagnostics that render the real `media/webview.{js,css}` into a generated
 document and drive it in a headless Chromium: `scroll-bench.js` (scrolling),
 `fold-bench.js` (folding a section) and `render-bench.js` (updating the content).
-They are **diagnostics**, not CI gates: numbers are relative and
+They are **diagnostics**, not gates: numbers are relative and
 machine-dependent — compare a change against its baseline on the same machine.
 
 `harness.js` is the shared part: it builds the page (webview skeleton, theme

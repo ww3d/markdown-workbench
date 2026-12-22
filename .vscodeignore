@@ -3,7 +3,6 @@
 # is a self-contained bundle; the src/ sources are bundled into it. The
 # media/webview.js and media/webview.css assets are NOT excluded: they run
 # in the webview (not the host) and are loaded at runtime via asWebviewUri.
-.github/**
 docs/**
 tests/**
 bench/**
@@ -23,9 +22,6 @@ biome.json
 coverage/**
 # VS Code downloads of the integration tests (@vscode/test-electron).
 .vscode-test/**
-# Repo records of the state audit, not extension content.
-audit/**
-backlog.md
 # Repo tooling that is no part of the extension.
 scripts/**
 AGENTS.md

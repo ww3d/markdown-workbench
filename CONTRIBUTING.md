@@ -12,7 +12,7 @@ pnpm is pinned by the `packageManager` field in `package.json`.
 
 ## Build, test, package
 
-Everything runs through the PowerShell orchestrator:
+Everything runs locally through one PowerShell script:
 
 ```powershell
 ./build.ps1 -Task Check      # format check (Biome + Prettier) + lint (Biome)
@@ -35,9 +35,8 @@ restores automatically with an announced `pnpm install --frozen-lockfile`
 (implicit restore, like `dotnet build`) rather than letting node die with
 cryptic `MODULE_NOT_FOUND` errors and a misleading coverage drop; a failed
 restore aborts with pnpm's exit code. Pass `-NoRestore` to opt out and fail
-fast with `run 'pnpm install --frozen-lockfile' first` instead. In CI
-(`$env:CI`) it never auto-installs - a lockfile drift must surface as a red
-build, and the workflow runs its own frozen install.
+fast with `run 'pnpm install --frozen-lockfile' first` instead; a set `$env:CI`
+does the same.
 
 Build scripts of dependencies run only where `pnpm-workspace.yaml` allows them
 (`allowBuilds`); pnpm fails the install on any dependency left unreviewed.
@@ -46,14 +45,17 @@ Build scripts of dependencies run only where `pnpm-workspace.yaml` allows them
 
 Tests live in `tests/**/*.test.js` (node:test); a folder of product code under
 `src/` has its tests in the same-named folder under `tests/` (e.g.
-`src/clipboard-diff/` -> `tests/clipboard-diff/`). Two helpers carry the suites:
+`src/clipboard-diff/` -> `tests/clipboard-diff/`). Two folders have no
+counterpart in `src/` because they serve every subject: `tests/helpers/` (test
+infrastructure) and `tests/integration/` (its own layer in a real VS Code). Two
+helpers carry the suites:
 
 - `tests/helpers/vscode-mock.js` - a vscode API mock with editable
   documents and editors, installed via a `Module._load` hook.
 - `tests/helpers/dom-mock.js` - executes the webview `<script>` headlessly
   and exposes listeners, posted messages, body classes and element styles.
 
-Coverage gate (c8, enforced locally and in CI): 88% lines, 82% branches,
+Coverage gate (c8, enforced by `build.ps1`): 88% lines, 82% branches,
 78% functions over every file under `src/`.
 
 ### Integration tests (real VS Code)
@@ -88,9 +90,7 @@ runs the scenario and quits.
   guard catches an unsaved page: it builds a copy of the repository without the
   immediate save and expects both guards to fail. Not part of `All` (it runs
   the guards twice more); run it when the save or the guard changes.
-- The run starts four VS Code instances per version and takes minutes. On the shared
-  build machine, take a slot from the orchestrator before running it (or the full
-  `All` gate) locally.
+- The run starts four VS Code instances per version and takes minutes.
 - If VS Code cannot be downloaded or started, report the integration step as **not
   run** - never as green - and ask the maintainer for a run on Windows.
 
@@ -100,27 +100,36 @@ wrong test, one real contract violation).
 
 ## Releasing
 
-Releases are automated: every push to `main` whose CI is green runs the
-`release` job, which tags `v<version>` (from `package.json`), publishes a
-GitHub Release named `v<version>` with the matching `CHANGELOG.md` section as
-notes, and attaches two assets - the vsix (direct download) and
-`SHA256SUMS.txt` - plus a Sigstore build-provenance attestation on the vsix.
+Releases are cut by hand. A release is a GitHub Release named `v<version>` (from
+`package.json`) with the matching `CHANGELOG.md` section as notes and two
+assets: the vsix (direct download) and `SHA256SUMS.txt`.
 
-To cut a release, land a normal PR that bumps the version:
+To cut one, land a normal PR that bumps the version:
 
 1. Bump `version` in `package.json` (source of truth).
 2. Add the matching `## x.y.z` entry on top of `CHANGELOG.md` -
-   `build.ps1` refuses to package on mismatch, and the release job fails if
+   `build.ps1` refuses to package on mismatch, and `release-notes.cjs` fails if
    that section is missing or empty.
 3. Update `README.md` if behavior changed (standing rule: README and
    CHANGELOG move with every change).
 4. `./build.ps1` - green coverage gate, vsix created.
-5. Merge to `main`. The `release` job does the rest.
+5. Merge to `main`, then publish from a clean checkout of that commit. `gh`
+   creates the tag and fails if the release already exists:
 
-The job is idempotent: a merge that does not bump the version (the tag
-already exists) skips the release step cleanly, so docs-only merges never
-fail or overwrite a published release. Marketplace publishing stays manual,
-out of this workflow's scope - see the next section.
+```powershell
+$ErrorActionPreference = 'Stop'
+$PSNativeCommandUseErrorActionPreference = $true
+./build.ps1
+$version = (Get-Content -Raw package.json | ConvertFrom-Json).version
+$vsix = "markdown-workbench-$version.vsix"
+$out = (New-Item -ItemType Directory (Join-Path ([IO.Path]::GetTempPath()) "mdwb-$(New-Guid)")).FullName
+node scripts/release-notes.cjs $version CHANGELOG.md "$out/notes.md"
+"$((Get-FileHash $vsix).Hash.ToLower())  $vsix" | Set-Content "$out/SHA256SUMS.txt"
+gh release create "v$version" $vsix "$out/SHA256SUMS.txt" --repo ww3d/markdown-workbench `
+  --target (git rev-parse HEAD) --title "v$version" --notes-file "$out/notes.md"
+```
+
+Marketplace publishing is a separate step - see the next section.
 
 Local helpers:
 
@@ -131,13 +140,12 @@ node scripts/bundle-smoke.cjs              # assert shiki works in the bundle
 
 ## Marketplace publishing
 
-GitHub Releases are automatic (every green merge to `main` publishes one);
-publishing to the VS Code Marketplace is a deliberate manual decision per
-release. `./publish.ps1` publishes exactly the attested GitHub release
-artifact - never a local build - and authenticates via Entra ID
+Publishing to the VS Code Marketplace is a deliberate manual decision per
+release. `./publish.ps1` publishes exactly the GitHub release artifact - never
+a local build - and authenticates via Entra ID
 (`vsce publish --azure-credential`; no PAT, Marketplace PATs retire in
 December 2026). Publishing deliberately stays out of `build.ps1`, which
-remains credential-free and deterministic for CI.
+remains credential-free and deterministic.
 
 One-time setup:
 
@@ -160,8 +168,7 @@ The script preflights the toolchain (node >= 26, `az` logged in, `gh`
 authenticated, publisher set, publish permission on the publisher verified
 via `vsce verify-pat`), downloads the vsix and `SHA256SUMS.txt` of
 the `v<version>` GitHub release into a temp directory, verifies the
-checksum and the build-provenance attestation (both mandatory; any
-mismatch aborts before any publish attempt), skips cleanly when the
+checksum (a mismatch aborts before any publish attempt), skips cleanly when the
 gallery already has that version, and only then publishes. A missing
 release for the tag is an error: merge and release first, then publish.
 

@@ -1,7 +1,8 @@
 # Architecture
 
-Marker evidence is the latest state audit (`audit/ist-stand-2026-09-27T2058Z.md`); this repo has
-no dedicated architecture tests.
+Each statement ends with a marker: `[erfuellt]` - built and tested;
+`[teilweise backlog]` - `steht` names what is built, `fehlt` the missing test;
+`[nicht verifiziert]` - depends on code outside this repo.
 
 ## Overview
 
