@@ -190,7 +190,7 @@ planned TypeScript migration (including .d.ts) without re-tooling; it
 requires Node 22+. Tests use
 node:test with a hand-rolled vscode mock (editable documents/editors) and
 a DOM mock that executes the webview script headlessly; c8 gates coverage
-in CI. Build tasks live in `build.ps1` (Test / Coverage / Build / Package /
+in `build.ps1`. Build tasks live in `build.ps1` (Test / Coverage / Build / Package /
 All).
 
 **Entry-export trap (found 0.24.1, broken since 0.23.0):** Rolldown's CJS
@@ -225,7 +225,7 @@ temp directory outside the repo (no node_modules on Node's upward search
 path - the installed topology), drives the bundle through the vscode mock
 and asserts real Shiki output for every one of the 18 bundled languages
 (inline colors, no `language-*` fallback). It runs as its own step right
-after the bundle in `build.ps1`, i.e. in CI's Package task.
+after the bundle in `build.ps1`.
 
 ## 22. Out of scope (deliberate, revisit on demand)
 
@@ -257,7 +257,7 @@ Three coordinated structural changes, no behavior change:
   unchanged. No new abstractions - the boundaries follow the functions that
   were already there. `_internal` test exports moved with their code; the
   test `loadFresh` helper now drops the whole `src/` graph so each module
-  re-binds the `vscode` mock consistently. _(Addendum, state audit 2026-09-29T2304Z: `render.js`, `views.js` and
+  re-binds the `vscode` mock consistently. _(Addendum, 2026-09-29T2304Z: `render.js`, `views.js` and
   `editing.js` were later split into the folders `src/render/`, `src/views/` and
   `src/editing/` (#91); `docs/ARCHITECTURE.md` § "Module layout" holds the current
   layout.)_
@@ -692,7 +692,7 @@ open only while its heading is still on the chain, otherwise closes it.
 a small gap (`topBarsScrollMargin`, pure/unit-tested; the stylesheet default
 `1.2em` is reproduced when both bars are hidden), and `navigateToHash` subtracts
 the same offset so an anchor jump lands _below_ the bars, not behind them
-_(Addendum, state audit 2026-09-29T2304Z: superseded by #36 - the bar height is computed from fixed geometry, never
+_(Addendum, 2026-09-29T2304Z: superseded by #36 - the bar height is computed from fixed geometry, never
 measured, and `--toc-scroll-margin` is a constant written once.)_ (the
 sticky-scroll dynamic-height caveat is inherent and shared with VS Code: the
 offset uses the current stack height, not the target section's). The bars fill
@@ -789,7 +789,7 @@ of PR #46; a pre-existing gap, taken in the same PR.
   so the extension activates to deserialize it.
 - **State is the document URI, persisted webview-side.** VS Code only persists
   what the webview writes via `setState`, so the document URI rides the `config`
-  message (`views.js`; today `src/views/wire.js`, addendum state audit
+  message (`views.js`; today `src/views/wire.js`, addendum
   2026-09-29T2304Z) and the webview stores it (`vscode.setState`). The
   serializer's `deserializeWebviewPanel(panel, state)` reads `state.documentUri`,
   reopens the document and re-wires the panel through the **same**
@@ -840,7 +840,7 @@ fired callbacks throughout a drag. It was struck entirely; the single rAF trigge
 is what remains.
 
 **TOC chevrons with sticky manual state (#48).** Entries with children get an
-expand/collapse twistie. _(Addendum, state audit 2026-09-29T2304Z: superseded by #43 - the twistie is a real
+expand/collapse twistie. _(Addendum, 2026-09-29T2304Z: superseded by #43 - the twistie is a real
 codicon node, and its hit test an exact node check.)_ To keep the hot path clean it is a pure CSS `::before`
 on the entry (no per-entry node), rotated via `:has(> .toc-sublist:not(.toc-collapsed))`
 reading the sibling sublist's state; the click is delegated on the panel (one
@@ -874,7 +874,7 @@ recalc over the whole document.
 **Compute the height, never measure it.** The bars have fixed heights in the
 stylesheet (`#breadcrumb` 28px, `.sticky-row` 22px, `box-sizing: border-box`),
 mirrored by `BREADCRUMB_HEIGHT_PX` / `STICKY_ROW_HEIGHT_PX` in `webview.js` (a
-contract test asserts they stay in sync) _(Addendum, state audit 2026-09-29T2304Z: no such test exists at
+contract test asserts they stay in sync) _(Addendum, 2026-09-29T2304Z: no such test exists at
 `98f7590` - the tests check the JS constants only, the CSS-against-JS test is carried in
 #97.)_ _(Addendum #50: the test exists now - `the bar heights in the stylesheet are the
 constants the stack height is computed from (#36)`; the constants live in
@@ -1454,8 +1454,8 @@ reads the clipboard - typically an AI answer - as **baseline -> candidate** in t
 diff editor: the file (or the selection, or the section the clipboard replaces) on the
 left, an editable candidate on the right, and **Apply Candidate** writes it back. The
 design round ran on #82 (tracking issue #88); everything below ships in one PR. Code
-lives in its own subject folder `src/clipboard-diff/` (the folder rules forbid more flat
-files in `src/`), tests mirror it in `tests/clipboard-diff/`.
+lives in its own subject folder `src/clipboard-diff/` (code is foldered by subject, no more
+flat files in `src/`), tests mirror it in `tests/clipboard-diff/`.
 
 **The candidate is an in-memory file system.** A `FileSystemProvider` under the scheme
 `markdown-workbench-clipboard` serves the candidate page (and the selection page) from a
@@ -1565,7 +1565,7 @@ writes through to its range). No proposed API, no `diffEditor.revert` with argum
 **Shared primitives moved, not copied.** `CHECKBOX_RE` (from `views.js`) and the table
 reflow (`splitRow` / `isSeparatorRow` / `reflowTable`, from `editing.js`) now live in the
 vscode-free `src/markdown/syntax.js`; `render.js` requires `vscode` only inside
-`shikiTheme`. _(Addendum, state audit 2026-09-29T2304Z: the table reflow moved on into the table model,
+`shikiTheme`. _(Addendum, 2026-09-29T2304Z: the table reflow moved on into the table model,
 `src/tables/format.js` (#49); `syntax.js` keeps `CHECKBOX_RE` and `checkboxBoxPos`, and
 the vscode-free markdown-it instance is `src/render/parser.js`.)_ The pure modules of the clipboard diff reuse the preview's own markdown-it
 instance and run under `node --test` without the vscode mock.
@@ -1611,7 +1611,6 @@ notes from the implementation are at the end.
 | Anlass         | ww3d/markdown-workbench#86                                                                                                                      |
 | Tracking Issue | ww3d/markdown-workbench#90                                                                                                                      |
 | Runde          | Design-Session `design-mw-86`, Entscheider: Maintainer direkt im Chat (Controller `ctrl-markdown-workbench-1` hatte die Runde an ihn abgegeben) |
-| Audit-Gate     | `audit/ist-stand-2026-09-27T2058Z.md`                                                                                                           |
 | Review-Modus   | `hard v4` (Vorschlag der Session; der Maintainer hat die Runde danach ohne Einwand geschlossen)                                                 |
 
 Ablage im Repo: Das Repo fuehrt keine `docs/decisions/`; der dev-PR traegt den Inhalt als neuen
@@ -1768,7 +1767,7 @@ Excel mit geschuetzten `|`.
   `row.js`, `blocks.js`, `detect.js`, `width.js`, `format.js`, `grid-ops.js`,
   `sort.js`, `csv.js`), `src/editing/` ruft nur die Zweige auf. Weil der PR
   `src/editing.js` anfasst, wurde es vorher nach Fach in `src/editing/` aufgeteilt
-  (Grenze 300 Zeilen je Einheit, `.agents/rules/code.md`); ebenso `src/render.js` und
+  (Grenze 300 Zeilen je Einheit); ebenso `src/render.js` und
   `src/views.js`.
 - **Randlose Zeile mit Listen-Anfang:** Beim Ausrichten einer randlosen Tabelle wuerde
   eine erste Zelle wie `*` oder `1.` mit Fuellleerzeichen zu `* | x`, und markdown-it
@@ -1816,7 +1815,7 @@ Excel mit geschuetzten `|`.
   `src/markdown/syntax.js` verlegt, dieser Eintrag ersetzt ihn durch das Tabellenmodell. Die eine
   Funktion ist jetzt `reflowTable` in `src/tables/format.js`; Distribute/Consolidate und die
   Stil-Angleichung des Clipboard-Diffs rufen beide sie, `syntax.js` behaelt nur `CHECKBOX_RE`.
-  _(Nachtrag State Audit 2026-09-29T2304Z: Distribute/Consolidate rufen nicht `reflowTable`,
+  _(Nachtrag 2026-09-29T2304Z: Distribute/Consolidate rufen nicht `reflowTable`,
   sondern je Tabelle `toGrid`/`formatGrid` (`reflowTableCommand`), nur die Stil-Angleichung
   ruft `reflowTable`; `syntax.js` behaelt ausserdem `checkboxBoxPos`.)_ Die
   markdown-it-Instanz ohne `vscode`, die #48 ueber ein spaetes `require` in `render.js` erreichte,
@@ -1827,7 +1826,7 @@ Excel mit geschuetzten `|`.
 
 ## 50. TypeScript 7 and a bundled webview split into modules (#2, #92)
 
-Design round of 2026-09-28 (tracking issue #92, audit gaps in its sub-issue #97). The
+Design round of 2026-09-28 (tracking issue #92, untested statements in its sub-issue #97). The
 decision log of that round follows (German, as written; its title dropped and its headings
 moved two levels down to fit this file); the notes from the implementation are at the end.
 It revises #7 ("no build step for the view"), #21 (the entry-export trap), the vendor part of
@@ -1840,7 +1839,6 @@ It revises #7 ("no build step for the view"), #21 (the entry-export trap), the v
 | Anlass         | Entscheid des Maintainers vom 2026-09-28T0926Z plus Nachtrag 0927Z auf ww3d/markdown-workbench#90; ww3d/markdown-workbench#2                                                    |
 | Tracking Issue | ww3d/markdown-workbench#92                                                                                                                                                      |
 | Runde          | Design-Session `design-mw-ts7`; Entscheider: Controller `ctrl-markdown-workbench-3`; Vorlage `design/ts7-webview/2026-09-28T0934Z-design-round.md` (volle Form je Entscheidung) |
-| Audit-Gate     | neuer State Audit auf `main` nach beiden Merges, als erster Auftrag (Entscheid des Controllers, Frage 1); `audit/ist-stand-2026-09-27T2058Z.md` gilt als verbraucht             |
 | Review-Modus   | `hard v4`                                                                                                                                                                       |
 
 Ablage im Repo: Das Repo fuehrt keine `docs/decisions/`; der dev-PR traegt den Inhalt als neuen
@@ -1854,7 +1852,7 @@ Eintrag in `docs/DECISIONS.md` (naechste freie Nummer am Head) ein.
   **demselben** PR, ausdruecklich statt der vom Controller empfohlenen zwei PRs. `tsc` 7 prueft nur
   Typen; uebersetzt wird vom Bundler bzw. beim Test durch Node.
 - Dauerfreigabe: alle Abhaengigkeiten auf neuestem Stand; ein Major-Sprung bleibt eigener Commit mit
-  eigenem Testlauf (`AGENTS.md` § "Dependencies" Regel 3).
+  eigenem Testlauf.
 - Schnell, sauber, Stand der Technik; messbare Leistungsziele mit Benchmark.
 - Start erst auf `main` nach dem Merge von ww3d/markdown-workbench#89 und #91.
 
@@ -1899,7 +1897,7 @@ Eintrag in `docs/DECISIONS.md` (naechste freie Nummer am Head) ein.
 - ESM-Quellen (`"type": "module"`, `import`/`export`, `.ts`-Endungen in relativen Imports); CJS nur
   aus dem Bundler (`dist/extension.cjs`). Der Bundle-Smoke bleibt und belegt, dass die Rolldown-Falle
   aus `docs/DECISIONS.md` #21 nicht mehr greift.
-- `tsconfig.base.json` nach `tech/common/typescript.md` § "Baseline"; zwei Pruefbereiche: Host mit
+- `tsconfig.base.json` nach dem Overlay fuer TypeScript; zwei Pruefbereiche: Host mit
   Node-Typen ohne DOM, Webview mit DOM ohne Node-Typen; das Protokoll lesen beide.
 - `@types/vscode` 1.100.0 (passend zu `engines.vscode`), Grund an der Pin-Stelle; `@types/node`
   26.x.
@@ -1908,9 +1906,7 @@ Eintrag in `docs/DECISIONS.md` (naechste freie Nummer am Head) ein.
 - Commit-Schnitt: Werkzeug (tsconfig, `typecheck`, Biome-Regeln des Overlays) → ESM-Umstellung → je
   Fachordner `.js`→`.ts` mit Typen → Webview-Schnitt (D1) → Messung (D3); jeder Schritt gruen.
 - Verworfen: JSDoc + `@ts-check` als Zwischenschritt; zwei PRs (Maintainer).
-- Ausserhalb: Playbook-Manifest `consumers/markdown-workbench.yml` auf `stack: typescript` —
-  Traeger ww3d/playbook#336.
-- Architektur-Abgleich: `CLAUDE.md` (Stack-Satz, Override-Zeile zum Overlay), `docs/ARCHITECTURE.md`
+- Architektur-Abgleich: `docs/ARCHITECTURE.md`
   § "Module layout", `docs/DECISIONS.md` #7 und #21, `CONTRIBUTING.md`, `build.ps1`.
 
 #### D3 Leistungsziele und Benchmark
@@ -1966,23 +1962,21 @@ Nicht nachgelesen in der Runde; der dev klaert sie zuerst und meldet, falls eine
 ### Nicht in diesem Design
 
 - Strengere CSP (`docs/DECISIONS.md` #22, bleibt aus).
-- Playbook-Manifest: ww3d/playbook#336.
 
 ### Konstellation
 
-- ww3d/markdown-workbench#89 (Clipboard-Diff, `src/clipboard-diff/`, `docs/folder-rules.md`,
+- ww3d/markdown-workbench#89 (Clipboard-Diff, `src/clipboard-diff/`,
   Integrationstests mit `@vscode/test-electron`) und #91 (Tabellen-Editing, `src/{editing,render,
 tables,views}/`) sind vor dem Start gemergt; beide aendern `media/webview.js`/`.css`.
 - Offene Punkte aus #90, die nach dem Merge von #89 noch an #91 haengen (Reflow-Zusammenfuehrung,
-  `src/`-Ausnahme in `docs/folder-rules.md`), gehoeren nicht zu diesem Design.
+  `src/`-Ausnahme der Ordnerregeln), gehoeren nicht zu diesem Design.
 
 ### Nachtraege der Umsetzung
 
 **Entscheide des Maintainers** (im Chat an den Controller, nachgetragen als Kommentare auf #92):
 
 - **Start auf dem Kopf von #91** (2026-09-29T2248Z): Die Umstellung beginnt sofort auf `98f7590` (Head von
-  ww3d/markdown-workbench#91) statt auf `main` nach beiden Merges; der PR zielt zuerst auf den Branch von #91,
-  der State Audit `audit/ist-stand-2026-09-29T2304Z.md` beschreibt `98f7590`. Hebt "Start erst auf `main`" im
+  ww3d/markdown-workbench#91) statt auf `main` nach beiden Merges; der PR zielt zuerst auf den Branch von #91. Hebt "Start erst auf `main`" im
   Rahmen oben auf.
 - **Atlas-nah, mit Abgleich** (2026-09-29T2254Z): Wo der Decision-Log die Form offen laesst, gilt die Form von
   ww3d/atlas. Alle Ausgabe- und Zwischenpfade kommen aus `eng/layout.ts` (Umsetzungsentscheide unten); der
@@ -1990,7 +1984,7 @@ tables,views}/`) sind vor dem Start gemergt; beide aendern `media/webview.js`/`.
   Punkt mit Atlas ab.
 - **Nichts kuerzen** (2026-09-29T2256Z): nichts auslagern, verschieben oder senken; eine Luecke mit bekanntem
   Fix in einer Datei, die dieser PR aendert, wird hier gefixt. Darum traegt der PR alle Punkte aus
-  ww3d/markdown-workbench#97 (Luecken des State Audits, darunter die 44 `[teilweise #97]`-Marker in
+  ww3d/markdown-workbench#97 (ungetestete Aussagen, darunter die 44 `[teilweise #97]`-Marker in
   `docs/ARCHITECTURE.md`); eine verfehlte Zielgroesse wird mit Messwert gemeldet, nicht gesenkt.
 - **Vier Zusatzpunkte** (2026-09-29T2303Z): (1) Neustart ohne neues Rendern - der Webview-State traegt
   `BUILD_ID` und einen Schluessel, der Host rendert bei Gleichstand nicht und schickt nur die Dokumentversion
@@ -1999,7 +1993,7 @@ tables,views}/`) sind vor dem Start gemergt; beide aendern `media/webview.js`/`.
   hoeher als der Wert nach dem Umbau; (4) feste CSS-Zielversion auf die Chromium-Version des Mindest-VS-Code.
   Nicht aufgenommen: Block-Delta, Entprellen beim Tippen, Abloesung von `retainContextWhenHidden`;
   `content-visibility: auto` bleibt verworfen (#47).
-- **`happy-dom` fuer den Webview-Smoke** (2026-09-29T2324Z, auf Frage zu REQ-035): neue devDependency
+- **`happy-dom` fuer den Webview-Smoke** (2026-09-29T2324Z, auf Frage zum Smoke-Test): neue devDependency
   `happy-dom` 20.14.5 (MIT, exakt gepinnt, Registry-Stand des Tages), nur fuer `scripts/webview-smoke.ts`,
   nicht im `.vsix`. Grund: die DOM-Attrappe der Unit-Tests parst kein HTML, ein Smoke darin zeigte nichts.
   Verworfen: (B) Headless-Chrome ueber den Bench-Harness - Chrome auf jeder Gate-Maschine noetig, Suchpfade
@@ -2007,7 +2001,7 @@ tables,views}/`) sind vor dem Start gemergt; beide aendern `media/webview.js`/`.
   fehleranfaellig.
 - **Testumbenennung** (Entscheid des Controllers, #97): `the breadcrumb reserves body top padding from its
 measured height` heisst jetzt `the breadcrumb reserves body top padding from its computed height` - die
-  Hoehe ist seit #36 berechnet. Einzige gewollte Differenz im Namensabgleich der Webview-Tests (REQ-034).
+  Hoehe ist seit #36 berechnet. Einzige gewollte Differenz im Namensabgleich der Webview-Tests.
 
 **Umsetzungsentscheide** (dev, mit Grund):
 
@@ -2028,7 +2022,7 @@ measured height` heisst jetzt `the breadcrumb reserves body top padding from its
   eigenen Quellen bleiben voll geprueft, die Shims decken die kaputten Fremd-Typen.
 - **Waechter statt `!`.** `noUncheckedIndexedAccess` macht jeden Index-Zugriff `T | undefined`; wo der Wert
   durch den Ablauf sicher da ist, steht ein Waechter mit Fruehausstieg oder `?? ''`, kein `!` - der ist derselbe
-  Ausweg wie `as T` (REQ-018). Preis: tote Zweige senken die Zweig-Coverage; die Schwellen bleiben unveraendert.
+  Ausweg wie `as T`. Preis: tote Zweige senken die Zweig-Coverage; die Schwellen bleiben unveraendert.
 - **`module.registerHooks` und `?gen=N` fuer frische Modulgraphen.** Die `vscode`-Attrappe ist ein virtuelles
   Modul, dessen Named-Exports aus der beim Laden installierten Attrappe entstehen (`tests/helpers/vscode-hooks.ts`,
   geladen ueber `node --import ./tests/helpers/setup.ts`); jede `src/`-URL traegt eine Generation, `loadFresh` erhoeht
@@ -2079,10 +2073,10 @@ keeps nesting and color-mix as written`).
     `STATE_SAVE_QUIET_MS` (250 ms) Ruhe - eine Scroll-Folge kostet einen Aufruf, nicht einen je Frame.
   - `BUILD_ID` setzt tsdown per `define` aus der Paketversion in beide Bundles; ein Stand einer anderen Kennung
     wird in der Webview verworfen.
-- **Abhaengigkeiten:** `typescript` 7.0.2, `@types/node` 26.x (folgt dem Node-Major, `CLAUDE.md`), `@tsdown/css`
+- **Abhaengigkeiten:** `typescript` 7.0.2, `@types/node` 26.x (folgt dem Node-Major), `@tsdown/css`
   0.23.0 und `morphdom` 2.7.8 exakt gepinnt. `@types/vscode` steht bewusst exakt auf 1.100.0 statt "latest"
   (1.138.0): die Typpruefung soll nur APIs kennen, die `engines.vscode ^1.100.0` zusichert; `package.json` traegt
-  keinen Kommentar, darum steht der Grund hier (REQ-010).
+  keinen Kommentar, darum steht der Grund hier.
 - **P6 gesenkt, nichts gestrichen** (ww3d/markdown-workbench#98): Aufloesung und Quelltext je Datei werden ueber
   die Generationen gemerkt (`tests/helpers/vscode-hooks.ts`), Wartezeiten der Tests laufen auf der Mock-Uhr,
   die Typbereichs-Tests laufen in Check statt im Unit-Lauf, die Testprozesse erben den Compile-Cache ueber
@@ -2112,8 +2106,8 @@ keeps nesting and color-mix as written`).
   vom dev dazugestellt), je mit dem Grund des dev: Versionierung - der Marketplace nimmt keine SemVer-Prerelease,
   `vsce` (`publish.js`) bricht ab, darum bleibt `package.json` `version` die Release-Version; Wurzelskripte - ein
   Orchestrator `build.ps1` unter pwsh 7 auf allen Plattformen statt `.cmd`/`.sh`-Paaren und ohne `-ci`-Schalter
-  (Override in `CLAUDE.md`, #21); kein `log`-Zweig in `eng/layout.ts`, weil kein Schritt Logdateien schreibt; keine
-  verlegbare Wurzel und kein `-clean`, weil nichts sie braucht (`AGENTS.md` § "Simplicity"). _(Addendum: entschieden mit #51 - Wurzelskripte, Versionierung, `log`-Zweig, verlegbare Wurzel und `-clean` sind nach Atlas gebaut.)_
+  (#21); kein `log`-Zweig in `eng/layout.ts`, weil kein Schritt Logdateien schreibt; keine
+  verlegbare Wurzel und kein `-clean`, weil nichts sie braucht. _(Addendum: entschieden mit #51 - Wurzelskripte, Versionierung, `log`-Zweig, verlegbare Wurzel und `-clean` sind nach Atlas gebaut.)_
 
 ## 51. One command builds a fresh clone: the bootstrap and the flow in TypeScript (#103)
 
@@ -2142,14 +2136,14 @@ angeglichen.
   (`tests/eng/build.test.ts`).
 - **Wurzelskripte wie Atlas:** `Build.cmd` / `build.sh` (Task `Build`), `Restore.cmd` / `restore.sh`,
   `Test.cmd` / `test.sh`, dazu `eng/common/CIBuild.cmd` / `cibuild.sh` (`Restore`, `Check`, `Coverage`, `Package` mit
-  `--ci`: die Schritte von `test.yml`, ohne `Integration`, das ein Display braucht und in CI nicht laeuft). `Build`
+  `--ci`, ohne `Integration`, das ein Display braucht). `Build`
   und `CIBuild` geben wie bei Atlas `-restore` mit, damit ein frischer Klon mit einem Befehl baut. Sie rufen
   `eng/common/build.{ps1,sh}`, das `tools.{ps1,sh}` laedt und dann `node eng/build.ts` startet. Der
   PowerShell-Teil laeuft unter Windows PowerShell 5.1 (ein Test haelt PowerShell-7-Syntax heraus); die
   Atlas-Schalter `-restore -build -test -pack -check -coverage -integrationTest` sind je ein Task.
 - **Node-Pin an einer Stelle:** `package.json` `devEngines.runtime` mit exakter Version (`26.10.0`, Stand
   nodejs.org vom 2026-10-02: die neueste 26er). `engines.node` bleibt die Untergrenze (`>=26`, Auftrag des
-  Maintainers, `CLAUDE.md`), die der Manifest-Eintrag des `.vsix` nennt. Gegen `volta` oder eine
+  Maintainers), die der Manifest-Eintrag des `.vsix` nennt. Gegen `volta` oder eine
   `.node-version` spricht, dass `devEngines` der Standard der Paketverwaltungen ist: npm, pnpm und
   `actions/setup-node` (`node-version-file: package.json`) lesen ihn. pnpm 12.6.0 wertet `devEngines.runtime`
   selbst aus (gemessen: `onFail: "error"` bricht bei fremdem Node mit `ERR_PNPM_BAD_RUNTIME_VERSION` ab,
@@ -2202,19 +2196,19 @@ angeglichen.
   `yy*1000 + mm*50 + dd`, Revision 0 bis 99 wie bei Atlas), `--release` die reine Version
   (`eng/version.ts`). `package.json` `version` bleibt die Release-Version und das Praefix, weil der Marketplace
   keine SemVer-Prereleases nimmt; das Etikett steht im Dateinamen und in der Version im `.vsix`, die
-  `vsce package <version> --no-update-package-json` bekommt (gemessen: `0.37.0-dev` im Manifest). Der
-  Release-Job von CI baut mit `--release`, die Datei heisst wie bisher `markdown-workbench-<version>.vsix`.
+  `vsce package <version> --no-update-package-json` bekommt (gemessen: `0.37.0-dev` im Manifest).
+  Ein Release baut mit `--release`, die Datei heisst wie bisher `markdown-workbench-<version>.vsix`.
   Nicht uebernommen: Atlas' `PreReleaseVersionLabel`/`Iteration` als Konfiguration (fest `preview.1`, ohne
   Bedarf fuer ein zweites Label) und die Datei-/Assembly-Versionen (kein .NET).
-- **Schrittjournal:** ein CI-Lauf schreibt `artifacts/log/build.log` (Zeit, ok/failed, Dauer, Schritt); das
+- **Schrittjournal:** ein Lauf mit `--ci` schreibt `artifacts/log/build.log` (Zeit, ok/failed, Dauer, Schritt); das
   ist das Gegenstueck zum Binlog von Atlas. Ein lokaler Lauf schreibt keins.
 - **`SOURCE_DATE_EPOCH` beim Planen:** Die Zeit des HEAD-Commits (oder die gesetzte Variable) wird beim Bauen des
   Plans gelesen, nicht erst im Paketschritt: ein krummer Wert oder fehlende Historie bricht vor dem ersten
   Schritt ab statt nach Build und Paket-Tests (`build.ps1` las sie erst im Paketschritt). Die Meldung fuer ein
   fehlendes `git` ("git is not installed. ...") bleibt, getrennt von "git log failed. ..." (`gitCommitTime`; Test
   in `tests/eng/build.test.ts`).
-- **CI:** `actions/setup-node` liest den Pin aus `package.json`, `pnpm/action-setup` entfaellt (der Bootstrap
-  holt pnpm); die Schritte rufen `eng/common/build.sh --ci --task X`.
+- **Kein GitHub-Workflow:** `main` hat ihn mit ww3d/markdown-workbench#288 geloescht; Gate und Release laufen
+  von Hand (`CONTRIBUTING.md`), `--ci` bleibt fuer unbeaufsichtigte Laeufe.
 
 ### Offen
 

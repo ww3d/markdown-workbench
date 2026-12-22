@@ -1,4 +1,4 @@
-// REQ-080: the size gate fails a build over a limit and passes one at or under it, for the
+// The size gate fails a build over a limit and passes one at or under it, for the
 // gzip limits (P1, P2) and the uncompressed-byte limits of webview.js and webview.css. The
 // fixture is a small dist/ in a temp folder; limits are passed in so the files stay small.
 import { after, test } from 'node:test';
@@ -78,8 +78,8 @@ test('the P2 gzip limit passes at the measured size and fails one byte below', (
 test('P2 counts the chunks extension.cjs requires directly, not the grammar chunks they load', () => {
   const core = noise(1500);
   const grammar = noise(4000);
-  // The bundle's spelling of a chunk load. Put together at run time: REQ-017 keeps the
-  // literal call out of tests/, and the fixture must still read like the bundle.
+  // The bundle's spelling of a chunk load. Put together at run time: tests/ stays
+  // free of the literal call, and the fixture must still read like the bundle.
   const call = `${['requ', 'ire'].join('')}("./core-Ab12.cjs")`;
   const dir = fixture({
     js,

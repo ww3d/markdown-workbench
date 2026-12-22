@@ -6,7 +6,7 @@ plain Node. Three render a generated document into the webview and drive it:
 `render-bench.ts` (updating the content). Three time the shipped bundles:
 `start-bench.ts` (the webview's first render), `load-bench.ts` (the webview script
 up to `ready`) and `activation-bench.ts` (the extension host up to its first
-render). They are **diagnostics**, not CI gates: numbers are relative and
+render). They are **diagnostics**, not gates: numbers are relative and
 machine-dependent — compare a change against its baseline on the same machine. The
 one gate on the bundles is their size (below).
 

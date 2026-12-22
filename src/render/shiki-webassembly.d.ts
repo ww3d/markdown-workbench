@@ -1,5 +1,5 @@
 // Node has the WebAssembly global, but TypeScript declares its namespace only in the DOM and web-worker
-// libraries, which the host check scope must not load (REQ-006). Shiki's declarations name these members
+// libraries, which the host check scope must not load. Shiki's declarations name these members
 // for the loader options of its Oniguruma engine; the host runs the JavaScript regex engine instead.
 
 declare namespace WebAssembly {

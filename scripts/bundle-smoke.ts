@@ -9,7 +9,7 @@
 //    bundling; a dropped one degrades to plain code blocks without an error.
 // 2. Anything the bundler cannot resolve statically (Shiki's WASM engine
 //    loaded `import('shiki/wasm')`) survives as a bare specifier - it works
-//    in the repo/CI because node_modules sits next to dist/, and dies only
+//    in the repo because node_modules sits next to dist/, and dies only
 //    in the installed vsix, which ships none.
 //
 // Against trap 2 the test runs the bundle from a fresh directory under

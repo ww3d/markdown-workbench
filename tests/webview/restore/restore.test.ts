@@ -24,7 +24,7 @@ const STAND = {
   html: '<h1 id="a">A</h1>',
 };
 
-test('a persisted stand of this build is shown before the first host render, and ready names it (REQ-043, REQ-070)', async () => {
+test('a persisted stand of this build is shown before the first host render, and ready names it', async () => {
   const r = await startWebview({ savedState: STAND });
   assert.strictEqual(byId(r, 'content').innerHTML, STAND.html, 'shown at load');
   const [ready, ...rest] = r.state.posted;
@@ -164,7 +164,7 @@ test('a stand that fails to restore is not kept: the host render of the same HTM
   }
 });
 
-test('a stand of another build is discarded: nothing shown, ready without build id and key (REQ-073)', async () => {
+test('a stand of another build is discarded: nothing shown, ready without build id and key', async () => {
   const r = await startWebview({ savedState: { ...STAND, buildId: 'older' } });
   assert.strictEqual(byId(r, 'content').innerHTML, '', 'nothing shown');
   assert.deepStrictEqual(r.state.posted, [{ type: 'ready' }]);
@@ -182,7 +182,7 @@ test('a state without a stand (URI only) restores nothing and keeps the state', 
   assert.strictEqual(r.state.stateWrites, 0);
 });
 
-test('after the first host render the content equals the host render (REQ-044)', async () => {
+test('after the first host render the content equals the host render', async () => {
   const r = await startWebview({ savedState: STAND });
   r.send({ type: 'render', html: '<h1 id="b">B</h1>', key: 'k2', version: 4 });
   assert.strictEqual(byId(r, 'content').innerHTML, '<h1 id="b">B</h1>');

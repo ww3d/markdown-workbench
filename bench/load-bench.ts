@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Load-time benchmark of the shipped webview script (REQ-076/077 of docs/tasks/92-typescript-webview.md).
+// Load-time benchmark of the shipped webview script.
 //
 // Measures how long dist/webview.js takes from the start of its script to the `ready`
 // message: a marker script placed right before it records `performance.now()`, the

@@ -25,7 +25,7 @@ The other root scripts, Windows / Linux and macOS:
 
 - `Restore.cmd` / `restore.sh` - the tools and the dependency install only.
 - `Test.cmd` / `test.sh` - restore + the unit tests.
-- `eng\common\CIBuild.cmd` / `eng/common/cibuild.sh` - restore, check, coverage and package with `--ci`, the run CI does (no
+- `eng\common\CIBuild.cmd` / `eng/common/cibuild.sh` - restore, check, coverage and package with `--ci` (no
   integration run).
 
 Any other task goes through the generic entry point, which takes `-Task <Name>` / `--task <Name>`
@@ -91,7 +91,7 @@ the repository's own `.tools` and `node_modules`. A `--ci` build also writes a s
 The package version says what made the file, as in Atlas: `markdown-workbench-<version>.vsix` is
 `-dev` for a local build, `-ci` with `--ci`, `-preview.1.<short date>.<revision>` with
 `--official-build-id yyyymmdd.r` (short date = yy * 1000 + mm * 50 + dd, revision 0 to 99) and the
-plain release version with `--release`, which is what the release job of CI builds and what the
+plain release version with `--release`, which is what a release publishes and what the
 Marketplace takes (it rejects SemVer prereleases). `package.json` keeps the release version.
 
 Packaging (`-Task Package`) has two guards:
@@ -128,8 +128,7 @@ restores automatically with an announced `pnpm install --frozen-lockfile`
 cryptic `MODULE_NOT_FOUND` errors and a misleading coverage drop; a failed
 restore aborts with pnpm's exit code. Pass `--no-restore` (`-NoRestore` on the
 wrappers) to opt out and fail fast with `run 'pnpm install --frozen-lockfile' first`
-instead. With `--ci` (or the `CI` environment variable) it never auto-installs - a
-lockfile drift must surface as a red build, and the workflow runs its own frozen install.
+instead; `--ci` (or the `CI` environment variable) does the same.
 
 Build scripts of dependencies run only where `pnpm-workspace.yaml` allows them
 (`allowBuilds`); pnpm fails the install on any dependency left unreviewed.
@@ -157,7 +156,9 @@ are outside it too and run in `node eng/build.ts --task Check` after the typeche
 
 A folder of product code under `src/` has its tests in the same-named folder
 under `tests/` (e.g. `src/clipboard-diff/` -> `tests/clipboard-diff/`,
-`src/webview/minimap/` -> `tests/webview/minimap/`). The helpers, all under
+`src/webview/minimap/` -> `tests/webview/minimap/`). Four folders have no counterpart in
+`src/` because they serve every subject: `tests/helpers/` (test infrastructure) and the
+layers `tests/integration/`, `tests/package/` and `tests/probes/`. The helpers, all under
 `tests/helpers/`:
 
 - `tests/helpers/setup.ts` - preloaded by `--import` into every test process:
@@ -199,7 +200,7 @@ under `tests/` (e.g. `src/clipboard-diff/` -> `tests/clipboard-diff/`,
 - `tests/helpers/dist.ts` - the package layer's access to the built `dist/`; it
   throws with the remedy when a bundle is missing.
 
-Coverage gate (c8, enforced locally and in CI): 88% lines, 82% branches,
+Coverage gate (c8, enforced by `eng/build.ts`): 88% lines, 82% branches,
 78% functions over every `.ts` file under `src/`.
 
 ### Integration tests (real VS Code)
@@ -237,9 +238,7 @@ runs the scenario and quits.
   guard catches an unsaved page: it builds a copy of the repository without the
   immediate save and expects both guards to fail. Not part of `All` (it runs
   the guards twice more); run it when the save or the guard changes.
-- The run starts four VS Code instances per version and takes minutes. On the shared
-  build machine, take a slot from the orchestrator before running it (or the full
-  `All` gate) locally.
+- The run starts four VS Code instances per version and takes minutes.
 - If VS Code cannot be downloaded or started, report the integration step as **not
   run** - never as green - and ask the maintainer for a run on Windows.
 
@@ -257,27 +256,37 @@ wrong test, one real contract violation).
 
 ## Releasing
 
-Releases are automated: every push to `main` whose CI is green runs the
-`release` job, which tags `v<version>` (from `package.json`), publishes a
-GitHub Release named `v<version>` with the matching `CHANGELOG.md` section as
-notes, and attaches two assets - the vsix (direct download) and
-`SHA256SUMS.txt` - plus a Sigstore build-provenance attestation on the vsix.
+Releases are cut by hand. A release is a GitHub Release named `v<version>` (from
+`package.json`) with the matching `CHANGELOG.md` section as notes and two
+assets: the vsix (direct download) and `SHA256SUMS.txt`.
 
-To cut a release, land a normal PR that bumps the version:
+To cut one, land a normal PR that bumps the version:
 
 1. Bump `version` in `package.json` (source of truth).
 2. Add the matching `## x.y.z` entry on top of `CHANGELOG.md` -
-   `eng/build.ts` refuses to package on mismatch, and the release job fails if
+   `eng/build.ts` refuses to package on mismatch, and `release-notes.ts` fails if
    that section is missing or empty.
 3. Update `README.md` if behavior changed (standing rule: README and
    CHANGELOG move with every change).
 4. `eng\common\build.ps1` / `eng/common/build.sh` (all tasks) - green coverage gate, vsix created.
-5. Merge to `main`. The `release` job does the rest.
+5. Merge to `main`, then publish from a clean checkout of that commit. `gh`
+   creates the tag and fails if the release already exists:
 
-The job is idempotent: a merge that does not bump the version (the tag
-already exists) skips the release step cleanly, so docs-only merges never
-fail or overwrite a published release. Marketplace publishing stays manual,
-out of this workflow's scope - see the next section.
+```powershell
+$ErrorActionPreference = 'Stop'
+$PSNativeCommandUseErrorActionPreference = $true
+node eng/build.ts --release
+$version = (Get-Content -Raw package.json | ConvertFrom-Json).version
+$name = "markdown-workbench-$version.vsix"
+$vsix = Join-Path (node eng/layout.ts packages) $name
+$out = (New-Item -ItemType Directory (Join-Path ([IO.Path]::GetTempPath()) "mdwb-$(New-Guid)")).FullName
+node scripts/release-notes.ts $version CHANGELOG.md "$out/notes.md"
+"$((Get-FileHash $vsix).Hash.ToLower())  $name" | Set-Content "$out/SHA256SUMS.txt"
+gh release create "v$version" $vsix "$out/SHA256SUMS.txt" --repo ww3d/markdown-workbench `
+  --target (git rev-parse HEAD) --title "v$version" --notes-file "$out/notes.md"
+```
+
+Marketplace publishing is a separate step - see the next section.
 
 Local helpers:
 
@@ -290,13 +299,12 @@ node scripts/size-gate.ts                 # measure the bundles against their li
 
 ## Marketplace publishing
 
-GitHub Releases are automatic (every green merge to `main` publishes one);
-publishing to the VS Code Marketplace is a deliberate manual decision per
-release. `./publish.ps1` publishes exactly the attested GitHub release
-artifact - never a local build - and authenticates via Entra ID
+Publishing to the VS Code Marketplace is a deliberate manual decision per
+release. `./publish.ps1` publishes exactly the GitHub release artifact - never
+a local build - and authenticates via Entra ID
 (`vsce publish --azure-credential`; no PAT, Marketplace PATs retire in
 December 2026). Publishing deliberately stays out of `eng/build.ts`, which
-remains credential-free and deterministic for CI.
+remains credential-free and deterministic.
 
 One-time setup:
 
@@ -319,8 +327,7 @@ The script preflights the toolchain (node >= 26, `az` logged in, `gh`
 authenticated, publisher set, publish permission on the publisher verified
 via `vsce verify-pat`), downloads the vsix and `SHA256SUMS.txt` of
 the `v<version>` GitHub release into a temp directory, verifies the
-checksum and the build-provenance attestation (both mandatory; any
-mismatch aborts before any publish attempt), skips cleanly when the
+checksum (a mismatch aborts before any publish attempt), skips cleanly when the
 gallery already has that version, and only then publishes. A missing
 release for the tag is an error: merge and release first, then publish.
 
@@ -352,6 +359,6 @@ Members dialog accepts.
 - English code, comments and docs; German is fine in issues/PR bodies.
 - Umlauts written as ae/oe/ue/ss in plain-text contexts.
 - No frameworks in the webview; its modules live under `src/webview/`, one folder
-  per subject, each importing its own stylesheet (docs/folder-rules.md).
+  per subject, each importing its own stylesheet.
 - Every user-visible change lands in CHANGELOG.md and, if it changes
   behavior, README.md.

@@ -1,6 +1,5 @@
 #!/usr/bin/env node
-// Size gate (REQ-045..047, REQ-078..080 of docs/tasks/92-typescript-webview.md): measures
-// the built bundles in dist/ and fails the run when one is over its limit. Run after the
+// Size gate: measures the built bundles in dist/ and fails the run when one is over its limit. Run after the
 // build and before the package step (eng/build.ts does both). Prints a table of measured
 // value against limit for every check, so a pass shows how much room is left.
 //
@@ -9,7 +8,7 @@
 //          compressed at level 9 with node:zlib - what the vsix and the webview load pay for.
 //   bytes: webview.js and webview.css uncompressed - what the webview parses and what
 //          a reviewer can read in a diff. A raw limit never sits above the value measured
-//          after the rebuild (REQ-079); raising one is a decision, not a fix.
+//          after the rebuild; raising one is a decision, not a fix.
 
 import fs from 'node:fs';
 import path from 'node:path';

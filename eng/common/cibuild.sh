@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 
-# The gate as CI runs it (.github/workflows/test.yml): restore, check, coverage and package, with --ci. No
-# integration run: it needs a display and CI does not run it. The counterpart of CIBuild.cmd.
+# The gate for an unattended run: restore, check, coverage and package, with --ci. No integration run: it
+# needs a display. The counterpart of CIBuild.cmd.
 
 source="${BASH_SOURCE[0]}"
 while [[ -h "$source" ]]; do

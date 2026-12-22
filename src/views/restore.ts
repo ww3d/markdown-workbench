@@ -1,5 +1,4 @@
-// The host half of the instant stand after a restart (docs/tasks/92-typescript-webview.md,
-// REQ-068 to REQ-075): the webview persists its last render with the build id and a key,
+// The host half of the instant stand after a restart: the webview persists its last render with the build id and a key,
 // shows it at once on restore and reports both with `ready`; the host compares them with
 // its own and skips the render when they match.
 
@@ -138,7 +137,7 @@ export function createRestoreGate(
 
 /**
  * Render bookkeeping of one wired view, read by the integration suite's restart
- * measurement (P8, REQ-075) through the extension's exports.
+ * measurement (P8) through the extension's exports.
  */
 export interface ViewStats {
   readonly documentUri: string;

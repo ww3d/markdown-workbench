@@ -1,5 +1,4 @@
-// The tables.* settings: defaults, fallbacks for missing or invalid values
-// (REQ-055 to REQ-069).
+// The tables.* settings: defaults, fallbacks for missing or invalid values.
 
 import { test, beforeEach } from 'node:test';
 import assert from 'node:assert';
@@ -82,6 +81,6 @@ test('package.json declares every tables.* setting with the same default and a d
   }
 });
 
-test('get-east-asian-width is pinned exactly to 1.7.0 (REQ-008)', () => {
+test('get-east-asian-width is pinned exactly to 1.7.0', () => {
   assert.strictEqual(pkg.dependencies['get-east-asian-width'], '1.7.0');
 });

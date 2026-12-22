@@ -6,16 +6,7 @@
     "useIgnoreFile": true
   },
   "files": {
-    "includes": [
-      "**",
-      "!AGENTS.md",
-      "!.agents/rules",
-      "!.claude",
-      "!docs/common",
-      "!tech/common",
-      "!scripts/common",
-      "!.playbook-version"
-    ]
+    "includes": ["**", "!AGENTS.md"]
   },
   "formatter": {
     "indentStyle": "space"

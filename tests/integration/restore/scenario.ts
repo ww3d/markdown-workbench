@@ -1,4 +1,4 @@
-// Restart measurement P8 (docs/tasks/92-typescript-webview.md, REQ-054, REQ-075), run in a
+// Restart measurement P8, run in a
 // normal window by the driver extension (guard/driver): an extension-development host does
 // not write its workspace storage, so it restores no editors after a restart. The main phase
 // opens the side preview of a fixture and lets it render and persist its stand; the driver

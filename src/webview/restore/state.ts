@@ -1,4 +1,4 @@
-// What the webview persists via setState (REQ-041/042, REQ-068): the document URI the
+// What the webview persists via setState: the document URI the
 // panel serializer reads, plus the last render as the stand a restart shows at once -
 // the host's HTML and key, the scroll position and the build id. The HTML goes in only
 // up to MAX_RESTORE_HTML_CHARS. A render or a scroll only schedules the write; it runs
@@ -18,7 +18,7 @@ declare const BUILD_ID: string;
  * Upper bound of the persisted HTML in characters (512 KiB, inclusive). VS Code documents no limit
  * for setState, but each call sends the whole state to the host as JSON and a restore
  * embeds it URL-encoded in the webview's start script; the bound holds large documents
- * with their Shiki spans without bloating the workspace state (docs/tasks/92, REQ-041).
+ * with their Shiki spans without bloating the workspace state.
  */
 export const MAX_RESTORE_HTML_CHARS = 512 * 1024;
 
@@ -109,7 +109,7 @@ export function discardStand(): void {
 
 /**
  * Read the persisted state at start. The document URI is kept whatever else it holds;
- * a stand of this build is returned, one of another build is discarded (REQ-073).
+ * a stand of this build is returned, one of another build is discarded.
  */
 export function takeSavedStand(): SavedStand | undefined {
   const saved = vscodeApi().getState();

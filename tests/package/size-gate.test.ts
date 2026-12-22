@@ -1,5 +1,4 @@
-// The size gate against the REAL bundles in dist/ (REQ-045..047, REQ-078..080 of
-// docs/tasks/92-typescript-webview.md). tests/scripts/size-gate.test.ts covers the gate's logic
+// The size gate against the REAL bundles in dist/. tests/scripts/size-gate.test.ts covers the gate's logic
 // on small fixtures; only a built bundle shows that `hostFiles` still finds the chunks the
 // bundler wires in, and that the shipped limits hold for what the build produces.
 import { test } from 'node:test';

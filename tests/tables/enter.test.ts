@@ -1,4 +1,4 @@
-// Enter and Shift+Enter in tables (REQ-014 to REQ-026, REQ-047, REQ-055/056/060/063/065).
+// Enter and Shift+Enter in tables.
 
 import { test, beforeEach } from 'node:test';
 import assert from 'node:assert';
@@ -50,7 +50,7 @@ beforeEach(() => {
 
 const T = '| a | b |\n|---|---|\n| 1 | 2 |';
 
-test('E1: Enter in a body row adds an empty row below, cursor in its first cell (REQ-014)', async () => {
+test('E1: Enter in a body row adds an empty row below, cursor in its first cell', async () => {
   const e = editorOn(T, 2, 5);
   assert.strictEqual(await tableEnter(e, edit), true);
   assert.deepStrictEqual(lines(e), [
@@ -62,7 +62,7 @@ test('E1: Enter in a body row adds an empty row below, cursor in its first cell 
   assert.deepStrictEqual(caret(e), [3, 2]);
 });
 
-test('E1+E8: Enter and alignment are one undo step (REQ-020, REQ-021)', async () => {
+test('E1+E8: Enter and alignment are one undo step', async () => {
   const e = editorOn(T, 2, 5);
   await tableEnter(e, edit);
   assert.strictEqual(e.editCalls, 1);
@@ -70,7 +70,7 @@ test('E1+E8: Enter and alignment are one undo step (REQ-020, REQ-021)', async ()
   assert.strictEqual(e.document.getText(), T);
 });
 
-test('E2: Enter before the first cell adds a row above (REQ-015)', async () => {
+test('E2: Enter before the first cell adds a row above', async () => {
   const e = editorOn('> | a |\n> |---|\n> | 1 |', 2, 1);
   await tableEnter(e, edit);
   assert.deepStrictEqual(lines(e), [
@@ -82,7 +82,7 @@ test('E2: Enter before the first cell adds a row above (REQ-015)', async () => {
   assert.deepStrictEqual(caret(e), [2, 4]);
 });
 
-test('E3/E5: Enter in the header or delimiter row adds a row right below it (REQ-016)', async () => {
+test('E3/E5: Enter in the header or delimiter row adds a row right below it', async () => {
   for (const line of [0, 1]) {
     const e = editorOn(T, line, 5);
     await tableEnter(e, edit);
@@ -97,7 +97,7 @@ test('Enter before the header cells runs the normal Enter', async () => {
   assert.strictEqual(await tableEnter(e, edit), false);
 });
 
-test('E4: a typed header gets its delimiter row and an empty row (REQ-017)', async () => {
+test('E4: a typed header gets its delimiter row and an empty row', async () => {
   const e = editorOn('| Name | Age |', 0, 13);
   assert.strictEqual(await tableEnter(e, edit), true);
   assert.deepStrictEqual(lines(e), [
@@ -115,7 +115,7 @@ test('E4: a typed header gets its delimiter row and an empty row (REQ-017)', asy
   ]);
 });
 
-test('E6: Enter in the last, empty row ends the table and keeps the prefix (REQ-018)', async () => {
+test('E6: Enter in the last, empty row ends the table and keeps the prefix', async () => {
   const e = editorOn('> | a |\n> |---|\n> | 1 |\n> |   |', 3, 4);
   await tableEnter(e, edit);
   assert.deepStrictEqual(lines(e), [
@@ -127,7 +127,7 @@ test('E6: Enter in the last, empty row ends the table and keeps the prefix (REQ-
   assert.deepStrictEqual(caret(e), [3, 2]);
 });
 
-test('E7: an empty row in the middle continues like E1 (REQ-019)', async () => {
+test('E7: an empty row in the middle continues like E1', async () => {
   const e = editorOn('| a |\n|---|\n|   |\n| 1 |', 2, 2);
   await tableEnter(e, edit);
   assert.deepStrictEqual(lines(e), [
@@ -139,7 +139,7 @@ test('E7: an empty row in the middle continues like E1 (REQ-019)', async () => {
   ]);
 });
 
-test('E8: alignment replaces only changed ranges, unchanged rows stay untouched (REQ-022)', async () => {
+test('E8: alignment replaces only changed ranges, unchanged rows stay untouched', async () => {
   const e = editorOn('| a   |\n| --- |\n| 1   |\n| 2   |', 2, 3);
   const spans: [number, number, number, string][] = [];
   const orig = e.edit.bind(e);
@@ -157,7 +157,7 @@ test('E8: alignment replaces only changed ranges, unchanged rows stay untouched 
   assert.deepStrictEqual(spans, [[2, 7, 7, '\n|     |']]);
 });
 
-test('E9: several cursors or a selection run the normal Enter (REQ-023)', async () => {
+test('E9: several cursors or a selection run the normal Enter', async () => {
   const e = editorOn(T, 2, 3);
   e.selections = [e.selection, new Selection(0, 1, 0, 1)];
   assert.strictEqual(await tableEnter(e, edit), false);
@@ -167,14 +167,14 @@ test('E9: several cursors or a selection run the normal Enter (REQ-023)', async 
   assert.strictEqual(await tableEnter(s, edit), false);
 });
 
-test('E10: no table branch in a code block or the frontmatter (REQ-024)', async () => {
+test('E10: no table branch in a code block or the frontmatter', async () => {
   const fence = editorOn('```\n| a |\n|---|\n| 1 |\n```', 3, 3);
   assert.strictEqual(await tableEnter(fence, edit), false);
   const fm = editorOn('---\n| a |\n|---|\n---', 1, 3);
   assert.strictEqual(await tableEnter(fm, edit), false);
 });
 
-test('enterBehavior nextRowSameColumn moves down in the column, adds a row only at the end (REQ-025)', async () => {
+test('enterBehavior nextRowSameColumn moves down in the column, adds a row only at the end', async () => {
   vscode._config['tables.enterBehavior'] = 'nextRowSameColumn';
   const e = editorOn('| a | b |\n|---|---|\n| 1 | 2 |\n| 3 | 4 |', 2, 7);
   await tableEnter(e, edit);
@@ -185,7 +185,7 @@ test('enterBehavior nextRowSameColumn moves down in the column, adds a row only 
   assert.deepStrictEqual(caret(e), [4, 8]);
 });
 
-test('K5: a new row carries [ ] in checkbox columns (REQ-047, REQ-065)', async () => {
+test('K5: a new row carries [ ] in checkbox columns', async () => {
   const e = editorOn('| x | t |\n|---|---|\n| [x] | a |', 2, 9);
   await tableEnter(e, edit);
   assert.strictEqual(nth(lines(e), 3), '| [ ] |     |');
@@ -195,7 +195,7 @@ test('K5: a new row carries [ ] in checkbox columns (REQ-047, REQ-065)', async (
   assert.strictEqual(nth(lines(off), 3), '|     |     |');
 });
 
-test('autoAlign off inserts the row and touches nothing else (REQ-060)', async () => {
+test('autoAlign off inserts the row and touches nothing else', async () => {
   vscode._config['tables.autoAlign'] = false;
   const e = editorOn(T, 2, 5);
   await tableEnter(e, edit);
@@ -207,12 +207,12 @@ test('autoAlign off inserts the row and touches nothing else (REQ-060)', async (
   ]);
 });
 
-test('tables.enabled off leaves Enter to the list handling (REQ-055)', async () => {
+test('tables.enabled off leaves Enter to the list handling', async () => {
   vscode._config['tables.enabled'] = false;
   assert.strictEqual(await tableEnter(editorOn(T, 2, 5), edit), false);
 });
 
-test('Shift+Enter in a cell inserts <br> and aligns (REQ-026, REQ-063)', async () => {
+test('Shift+Enter in a cell inserts <br> and aligns', async () => {
   const e = editorOn(T, 2, 3);
   assert.strictEqual(await tableShiftEnter(e, edit), true);
   assert.deepStrictEqual(lines(e), [

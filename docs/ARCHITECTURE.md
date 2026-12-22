@@ -1,7 +1,7 @@
 # Architecture
 
-Marker evidence is the test named at the marker, otherwise the latest state audit
-(`audit/ist-stand-2026-09-29T2304Z.md`); this repo has no dedicated architecture tests.
+Each statement ends with a marker: `[erfuellt]` - built and tested, by the test named
+at the marker where one is named; `[nicht verifiziert]` - depends on code outside this repo.
 
 ## Overview
 
@@ -189,21 +189,20 @@ persists the host's HTML, its `render.key`, the scroll position and `BUILD_ID` (
 package version, set by tsdown) via `setState` - once the view has been quiet for
 `STATE_SAVE_QUIET_MS` (250 ms), never once per scroll frame. [erfuellt]
 (tests/webview/restore/state.test.ts: "after a render the webview persists html, key
-and build id once quiet (REQ-041)", "a render and scroll burst writes the state once
+and build id once quiet", "a render and scroll burst writes the state once
 per quiet phase, never in the frame") HTML longer than `MAX_RESTORE_HTML_CHARS`
 (512 KiB, `src/webview/restore/state.ts`) is not persisted; the state then holds only
 the document URI and the build id. [erfuellt] (tests/webview/restore/state.test.ts:
 "html just below the bound is persisted", "html of exactly the bound is persisted:
-the bound is inclusive (REQ-041)", "html just above the bound is not persisted:
-build id and document URI only (REQ-042)") On a restore the webview shows
+the bound is inclusive", "html just above the bound is not persisted:
+build id and document URI only") On a restore the webview shows
 a stand of its own build through the render path before the host's first render, at
 its scroll position, and names it in `ready` (`buildId`, `key`); a stand of another
 build is discarded. [erfuellt] (tests/webview/restore/restore.test.ts: "a persisted
-stand of this build is shown before the first host render, and ready names it
-(REQ-043, REQ-070)", "the restored scroll position is re-established without a
+stand of this build is shown before the first host render, and ready names it", "the restored scroll position is re-established without a
 scrolled report", "the first config moves the layout: the restored line is scrolled
 to again and persisted as such", "a stand of another build is discarded: nothing shown, ready
-without build id and key (REQ-073)") The host compares both with its own build id and
+without build id and key") The host compares both with its own build id and
 the key of its current render inputs (`renderKey` in `src/views/restore.ts`: render
 settings, theme kind, highlighter state, text): on a match it does not render and
 posts only `version`, otherwise it renders as before. [erfuellt]
@@ -623,13 +622,13 @@ Table editing sees the table the preview renders (DECISIONS.md #49). [erfuellt]
   splits); list indentation and `>` prefixes are kept byte for byte; nothing
   inside code, HTML blocks or the frontmatter. Checked against the preview
   instance on a corpus and on seeded random documents (tests `the model finds
-the same tables and cells as the preview (REQ-003)`, `random documents yield
-the preview tables (REQ-003, seeds 1-3)`). [erfuellt]
+the same tables and cells as the preview`, `random documents yield
+the preview tables (seeds 1-3)`). [erfuellt]
 - **Alignment** - display width per grapheme (`Intl.Segmenter`,
   `get-east-asian-width`, emoji 2, combining 0, ambiguous per
   `tables.ambiguousWidth`); only whitespace and delimiter dashes change (seeded
-  random test `aligning changes only spaces and delimiter dashes (REQ-011,
-seed 20260928)`; Unicode whitespace at the row edge, trimmed like the preview,
+  random test `aligning changes only spaces and delimiter dashes (seed
+20260928)`; Unicode whitespace at the row edge, trimmed like the preview,
   is dropped); edits are minimal per line (`lineEdits`), an aligned table yields
   none; above `tables.maxAlignedWidth` the automatic alignment consolidates.
   [erfuellt] Unicode whitespace at an inner cell edge becomes spaces. [erfuellt]
@@ -641,10 +640,10 @@ seed 20260928)`; Unicode whitespace at the row edge, trimmed like the preview,
   in front of the list handling in `src/editing/`; a new row carries `[ ]` in
   checkbox columns (K5, `continueCheckboxes`),
   each as one edit (one undo step; test `E1+E8: Enter and alignment are one
-undo step (REQ-020, REQ-021)`); Up/Down (T9) run only where the context key
+undo step`); Up/Down (T9) run only where the context key
   `markdownWorkbench.inTable` is set, which `arrows.ts` writes on selection
   changes only when it flips (test `the context key is set only when it
-changes (REQ-038)`); after an edit that would cost a block parse, only once
+changes`); after an edit that would cost a block parse, only once
   typing pauses (test `after an edit the key waits for a typing pause before it
 parses (R2-4)`).
   [erfuellt] That Up/Down hang on the context key is the keybindings' `when`
@@ -668,7 +667,7 @@ diff editor, baseline left, candidate right (DECISIONS.md #48). [erfuellt]
 `tests/clipboard-diff/` and the integration suites in `tests/integration/suite/`
 plus the normal-window guard (`tests/integration/guard/`, started by
 `tests/integration/run.ts`), in a real VS Code at the minimum and the stable
-version, run locally by `node eng/build.ts --task Integration` (not in CI). On Windows,
+version, run locally by `node eng/build.ts --task Integration`. On Windows,
 before VS Code starts, the runner measures the real path of the downloaded
 `workbench.html` and stops with length, limit (260), path and remedy where
 VS Code could not load it; a failed cleanup is a warning and does not hide the

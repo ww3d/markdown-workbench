@@ -1,6 +1,6 @@
 // The host half of the instant stand after a restart (src/views/restore.ts, wire.ts): a
 // ready that names a stand of this build with the current key keeps it (no render, the
-// version alone), anything else renders as before - one test per branch (REQ-074).
+// version alone), anything else renders as before - one test per branch.
 import { test } from 'node:test';
 import type { TestContext } from 'node:test';
 import assert from 'node:assert';
@@ -415,7 +415,7 @@ test('a wait ended by the bound leaves no settled listener behind', async (t) =>
   );
 });
 
-test('a render with Shiki ready carries the highlighted key, and a restart keeps that stand (REQ-075)', async (t) => {
+test('a render with Shiki ready carries the highlighted key, and a restart keeps that stand', async (t) => {
   const doc = new MockDocument(TEXT);
   const before = await setup();
   t.after(() => before.views.viewStats.clear());

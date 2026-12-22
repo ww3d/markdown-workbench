@@ -1,4 +1,4 @@
-// Type-level probe of the message protocol (REQ-040 of docs/tasks/92-typescript-webview.md).
+// Type-level probe of the message protocol.
 // `pnpm run typecheck` checks this file (tests scope); nothing runs or bundles it. A message
 // outside the unions is a compile error in either direction - and should a union ever widen
 // to accept one of these, its directive goes unused and the typecheck fails (TS2578).

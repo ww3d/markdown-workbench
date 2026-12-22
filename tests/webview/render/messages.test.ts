@@ -4,7 +4,7 @@ import assert from 'node:assert';
 import { startWebview } from '../../helpers/webview-dom.ts';
 import { byId, fireClick, sortButton } from '../../helpers/webview-fixtures.ts';
 
-test('a version message sets the version sortTable carries, without rendering (REQ-071)', async () => {
+test('a version message sets the version sortTable carries, without rendering', async () => {
   const r = await startWebview();
   r.send({ type: 'version', version: 9 });
   assert.strictEqual(byId(r, 'content').innerHTML, '', 'no render');

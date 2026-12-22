@@ -1,4 +1,4 @@
-// Up/Down in tables and the inTable context key (REQ-036 to REQ-038, REQ-059).
+// Up/Down in tables and the inTable context key.
 
 import { test, beforeEach } from 'node:test';
 import assert from 'node:assert';
@@ -54,7 +54,7 @@ beforeEach(() => {
 
 const T = '| name | 漢字 |\n| ---- | ---- |\n| abcd | xy   |\n| ab   | 漢   |';
 
-test('Down keeps the cell and the visual offset, over the delimiter row (REQ-036)', async () => {
+test('Down keeps the cell and the visual offset, over the delimiter row', async () => {
   const e = editorOn(T, 0, 4);
   await down();
   assert.deepStrictEqual(caret(e), [2, 4]);
@@ -81,7 +81,7 @@ test('Up mirrors Down', async () => {
   assert.deepStrictEqual(caret(e), [0, 3]);
 });
 
-test('the plain move runs at the edge, with a selection, several cursors or word wrap (REQ-037)', async () => {
+test('the plain move runs at the edge, with a selection, several cursors or word wrap', async () => {
   editorOn(T, 0, 3);
   await up();
   assert.deepStrictEqual(executed(), ['cursorUp'], 'top edge');
@@ -103,7 +103,7 @@ test('the plain move runs at the edge, with a selection, several cursors or word
   assert.deepStrictEqual(executed(), ['cursorDown'], 'word wrap');
 });
 
-test('arrowNavigation or enabled off runs the plain move (REQ-059, REQ-055)', async () => {
+test('arrowNavigation or enabled off runs the plain move', async () => {
   for (const key of ['tables.arrowNavigation', 'tables.enabled']) {
     vscode._config = { [key]: false };
     editorOn(T, 0, 3);
@@ -118,7 +118,7 @@ test('outside a table the plain move runs', async () => {
   assert.deepStrictEqual(executed(), ['cursorDown']);
 });
 
-test('the context key is set only when it changes (REQ-038)', (t) => {
+test('the context key is set only when it changes', (t) => {
   t.mock.timers.enable({ apis: ['setTimeout'] });
   const inTable = editorOn(T, 2, 1);
   const outside = new MockEditor(

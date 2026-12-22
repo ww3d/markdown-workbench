@@ -1,4 +1,4 @@
-// Sort and column commands, and the preview's sortTable message (REQ-044, REQ-046, REQ-049 to REQ-051).
+// Sort and column commands, and the preview's sortTable message.
 
 import { test, beforeEach } from 'node:test';
 import assert from 'node:assert';
@@ -53,7 +53,7 @@ beforeEach(() => {
 const T =
   '| n | v |\n|---|---|\n| b | 10 |\n| a | 9 |\n|   | 2 |\n| c | 1,000 |';
 
-test('sort ascending is numeric-aware, stable, empties last, one undo step (REQ-044)', async () => {
+test('sort ascending is numeric-aware, stable, empties last, one undo step', async () => {
   const e = editorOn(T, 2, 7);
   await run('markdownWorkbench.sortTableAscending');
   assert.deepStrictEqual(col(e, 1), ['2', '9', '10', '1,000']);
@@ -85,7 +85,7 @@ test('without autoAlign sorting moves whole lines, text unchanged', async () => 
   assert.deepStrictEqual(e.document.lines, ['| n |', '|---|', '|a|', '| bb |']);
 });
 
-test('the sortTable message sorts the source and ignores a stale version (REQ-046)', () => {
+test('the sortTable message sorts the source and ignores a stale version', () => {
   const doc = new MockDocument(T);
   assert.strictEqual(
     tables.sortTableMessage(doc, {
@@ -154,7 +154,7 @@ test('the sortTable message rejects a non-integer line or col', () => {
 
 const C = '| a | b | c |\n|:--|---|--:|\n| 1 | 2 | 3 |';
 
-test('insert column left/right adds an empty column and keeps the cursor in it (REQ-049)', async () => {
+test('insert column left/right adds an empty column and keeps the cursor in it', async () => {
   const e = editorOn(C, 2, 6);
   await run('markdownWorkbench.insertColumnLeft');
   assert.deepStrictEqual(e.document.lines, [
@@ -168,7 +168,7 @@ test('insert column left/right adds an empty column and keeps the cursor in it (
   assert.strictEqual(r.document.lines[0], '| a   | b   |     | c   |');
 });
 
-test('delete column removes it, but never the last one (REQ-050)', async () => {
+test('delete column removes it, but never the last one', async () => {
   const e = editorOn(C, 2, 6);
   await run('markdownWorkbench.deleteColumn');
   assert.deepStrictEqual(e.document.lines, [
@@ -181,7 +181,7 @@ test('delete column removes it, but never the last one (REQ-050)', async () => {
   assert.strictEqual(one.editCalls, 0);
 });
 
-test('move column swaps it with its neighbor, alignment included (REQ-051)', async () => {
+test('move column swaps it with its neighbor, alignment included', async () => {
   const e = editorOn(C, 2, 2);
   await run('markdownWorkbench.moveColumnRight');
   assert.deepStrictEqual(e.document.lines, [

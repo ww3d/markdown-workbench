@@ -1,5 +1,4 @@
-// CSV/TSV paste, extra-cell diagnostics with quick fix, number right-align
-// (REQ-042, REQ-048, REQ-053, REQ-054, REQ-066, REQ-068, REQ-069).
+// CSV/TSV paste, extra-cell diagnostics with quick fix, number right-align.
 
 import { test, beforeEach } from 'node:test';
 import assert from 'node:assert';
@@ -136,7 +135,7 @@ async function pasteEdit(
   return nth(edits, 0);
 }
 
-test('TSV paste is offered as an aligned table, pipes escaped (REQ-048)', async () => {
+test('TSV paste is offered as an aligned table, pipes escaped', async () => {
   const doc = new MockDocument('');
   const edit = await pasteEdit(doc, 0, 0, 'Name\tNote\nAda\ta|b\n');
   assert.strictEqual(
@@ -189,7 +188,7 @@ const openDoc = (doc: MockDocument) =>
 
 const X = '| a | b |\n|---|---|\n| 1 | 2 | 3 | 4 |\n| 5 | 6 |';
 
-test('cells beyond the header width are flagged (REQ-053, REQ-069)', () => {
+test('cells beyond the header width are flagged', () => {
   const doc = new MockDocument(X);
   openDoc(doc);
   const d = nth(diagnosticsOf(doc) ?? [], 0);
@@ -204,7 +203,7 @@ test('cells beyond the header width are flagged (REQ-053, REQ-069)', () => {
   assert.strictEqual(diagnosticsOf(doc), undefined);
 });
 
-test('the quick fix widens header and delimiter row (REQ-054)', () => {
+test('the quick fix widens header and delimiter row', () => {
   const doc = new MockDocument(X);
   openDoc(doc);
   const diags = diagnosticsOf(doc);
@@ -229,7 +228,7 @@ test('the quick fix widens header and delimiter row (REQ-054)', () => {
 
 const N = '| n | amount |\n|---|---|\n| a | 1,200 |\n| b | 3.5 |\n| c |  |';
 
-test('a number column without alignment gets the right-align action (REQ-042, REQ-066)', () => {
+test('a number column without alignment gets the right-align action', () => {
   const doc = new MockDocument(N);
   const a = nth(codeActions(doc, new Range(2, 8, 2, 8)), 0);
   assert.strictEqual(a.title, 'Right-align column');

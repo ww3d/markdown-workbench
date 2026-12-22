@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Start benchmark of the shipped webview (P3, REQ-048/049 of docs/tasks/92-typescript-webview.md).
+// Start benchmark of the shipped webview (P3).
 //
 // Measures the time from the start of the page navigation until the first render is
 // on screen: `performance.now()` two animation frames after the `config` and `render`

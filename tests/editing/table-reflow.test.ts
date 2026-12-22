@@ -108,7 +108,7 @@ test('consolidateTable shrinks padding', async () => {
   assert.strictEqual(editor.document.lines[2], '| c | d |');
 });
 
-test('an escaped pipe stays one cell through distribute and consolidate (REQ-010)', () => {
+test('an escaped pipe stays one cell through distribute and consolidate', () => {
   for (const mode of ['distribute', 'consolidate'] as const) {
     const out = reflowTable(
       ['| a \\| b | c |', '|---|---|', '| x | y |'],
@@ -129,7 +129,7 @@ test('reflowTable leaves non-table input and lines after the table alone', () =>
   );
 });
 
-test('the reflow commands ignore tables.maxAlignedWidth (REQ-040)', async () => {
+test('the reflow commands ignore tables.maxAlignedWidth', async () => {
   vscode._config['tables.maxAlignedWidth'] = 5;
   const editor = editorOn('| aaaaaaaa | b |\n|---|---|\n| c | d |', 0, 1);
   await run('markdownWorkbench.distributeTable');

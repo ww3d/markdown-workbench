@@ -1,4 +1,4 @@
-// Restore after a restart (REQ-043, REQ-070): show the persisted stand before the host's
+// Restore after a restart: show the persisted stand before the host's
 // first render, through the same render path as a `render` message (fold controls,
 // minimap, TOC), at the persisted scroll position, and name it for `ready` so the host
 // can skip its render when the stand is still current.

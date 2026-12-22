@@ -7,7 +7,7 @@
 // default (Atlas: parameter > ATLAS_ARTIFACTS_DIR > Config.props > default; there is no Config.props here).
 //
 // Run directly (`node eng/layout.ts`) it prints the resolved layout as JSON for callers
-// that cannot import TypeScript (the workflows); `node eng/layout.ts <key>`
+// that cannot import TypeScript (the release steps in CONTRIBUTING.md); `node eng/layout.ts <key>`
 // prints a single path.
 
 import path from 'node:path';

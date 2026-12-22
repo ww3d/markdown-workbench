@@ -1,5 +1,5 @@
-// Invariants of the source tree that only lint and the compiler half-cover (REQ-016, REQ-018,
-// REQ-019 of docs/tasks/92-typescript-webview.md): the sources are TypeScript only, no type
+// Invariants of the source tree that only lint and the compiler half-cover: the sources
+// are TypeScript only, no type
 // assertion stands in for a type (`as const` is the exception), and every exported symbol
 // carries a TSDoc comment. Biome has no rule for these; without a test the next change breaks
 // them unnoticed.

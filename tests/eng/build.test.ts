@@ -1,4 +1,4 @@
-// Behavior tests of eng/build.ts, the flow CI and the local gate both run (DECISIONS.md #21). The plan
+// Behavior tests of eng/build.ts, the flow of the gate (DECISIONS.md #21). The plan
 // of each task is data (`Step`), so the order, the commands and the environment each step gets are
 // asserted on the plan itself; a removed or reordered step turns red here instead of passing unnoticed.
 import { test } from 'node:test';

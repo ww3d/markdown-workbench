@@ -1,4 +1,4 @@
-// Sort button in table headers (REQ-045, REQ-067 of docs/tasks/90-table-editing.md).
+// Sort button in table headers.
 import { test } from 'node:test';
 import assert from 'node:assert';
 import { startWebview } from '../../helpers/webview-dom.ts';

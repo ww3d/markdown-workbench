@@ -1,4 +1,4 @@
-// REQ-081/082 of docs/tasks/92-typescript-webview.md: the webview entry of tsdown.config.ts
+// The webview entry of tsdown.config.ts
 // has a fixed Chromium target (the Electron of the minimum VS Code), and the stylesheet
 // build does not lower CSS below it. The probe sends a small fixture through the webview
 // entry's own settings: CSS nesting (rewritten for targets before Chrome 120) and a

@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// The build flow: every task the local gate and CI run, one TypeScript file for Windows and Linux. The root
+// The build flow: every task of the gate, one TypeScript file for Windows and Linux. The root
 // scripts (Build.cmd, build.sh, ...) only fetch the pinned Node and pnpm (eng/common/) and start this.
 //
 //   node eng/build.ts [--task <name>]... [--no-restore] [--ci] [--release] [--official-build-id <id>]
@@ -143,7 +143,7 @@ export function usage(): string {
     `Tasks: ${taskNames.join(', ')} (default All; several run in the order given, a Restore first)`,
     '  --no-restore   fail fast on a missing or stale node_modules instead of restoring it',
     '  --ci           running on a CI server: never restore implicitly',
-    '  --release      the package carries the release version, no label (the release build of CI)',
+    '  --release      the package carries the release version, no label',
     '  --official-build-id <yyyymmdd.r>  the package carries -preview.1.<short date>.<revision>',
     '                 (local: -dev, --ci: -ci; package.json keeps the release version)',
     '  --artifacts-dir <path>  root of the outputs (default: artifacts/ under the repository;',
@@ -360,7 +360,7 @@ export function packageSteps(
 
 /** Steps of the VS Code integration run (the minimum engines.vscode and the current stable). */
 export function integrationSteps(platform: NodeJS.Platform): readonly Step[] {
-  // Linux has no display in CI or containers, so the run goes through xvfb-run there.
+  // Linux containers have no display, so the run goes through xvfb-run there.
   const run = node('tests/integration/run.ts');
   return [
     {
@@ -420,8 +420,8 @@ export function dependencySteps(
       },
     ];
   }
-  // In CI, never auto-install: a lockfile drift must surface as a red build, not be silently repaired -
-  // the pipeline runs its own frozen install. --no-restore forces the same fail-fast locally.
+  // With --ci (or $CI, unattended runs) or --no-restore, never auto-install: a lockfile drift must surface as a
+  // red build, not be silently repaired.
   if (options.ci || options.noRestore) {
     return [
       {

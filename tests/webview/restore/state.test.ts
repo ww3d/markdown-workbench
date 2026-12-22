@@ -34,7 +34,7 @@ async function rendered(
   return r;
 }
 
-test('after a render the webview persists html, key and build id once quiet (REQ-041)', async (t) => {
+test('after a render the webview persists html, key and build id once quiet', async (t) => {
   const r = await rendered(t, '<h1 id="a">A</h1>');
   assert.deepStrictEqual(r.state.savedState, {
     documentUri: undefined,
@@ -52,7 +52,7 @@ test('html just below the bound is persisted', async (t) => {
   assert.strictEqual(r.state.savedState?.key, 'k1');
 });
 
-test('html of exactly the bound is persisted: the bound is inclusive (REQ-041)', async (t) => {
+test('html of exactly the bound is persisted: the bound is inclusive', async (t) => {
   const html = 'x'.repeat(MAX_RESTORE_HTML_CHARS);
   const r = await rendered(t, html);
   assert.strictEqual(r.state.savedState?.html, html);
@@ -62,7 +62,7 @@ test('the bound is 512 KiB, as documented', () => {
   assert.strictEqual(MAX_RESTORE_HTML_CHARS, 524_288);
 });
 
-test('html just above the bound is not persisted: build id and document URI only (REQ-042)', async (t) => {
+test('html just above the bound is not persisted: build id and document URI only', async (t) => {
   const r = await rendered(t, 'x'.repeat(MAX_RESTORE_HTML_CHARS + 1));
   assert.deepStrictEqual(r.state.savedState, {
     documentUri: undefined,

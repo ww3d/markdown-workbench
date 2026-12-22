@@ -402,7 +402,7 @@ test('shiki code blocks keep token colors but not the theme background', async (
   assert.match(html, /<span style="color:/, 'tokens keep their colors');
 });
 
-test('header cells carry a sort button with their column index; body cells none (REQ-045)', () => {
+test('header cells carry a sort button with their column index; body cells none', () => {
   const html = md.render('| a | b |\n|:-:|---|\n| 1 | 2 |');
   const cols = [
     ...html.matchAll(

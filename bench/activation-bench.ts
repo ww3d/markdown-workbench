@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Activation benchmark of the extension-host bundle (P7, REQ-053 of docs/tasks/92-typescript-webview.md).
+// Activation benchmark of the extension-host bundle (P7).
 //
 // Measures the time from loading dist/extension.cjs to the first `render` message the host
 // posts after the webview's `ready`: require of the bundle, `activate`, resolving a custom

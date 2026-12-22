@@ -1,4 +1,4 @@
-// Tab / Shift+Tab in tables and `|` + Tab (REQ-027 to REQ-035, REQ-041, REQ-057/058/064).
+// Tab / Shift+Tab in tables and `|` + Tab.
 
 import { test, beforeEach } from 'node:test';
 import assert from 'node:assert';
@@ -62,7 +62,7 @@ beforeEach(() => {
 
 const T = '| a | b |\n|---|---|\n| 1 | 22 |\n| 3 |  |';
 
-test('T1: Tab moves to the next cell and selects its content (REQ-027)', async () => {
+test('T1: Tab moves to the next cell and selects its content', async () => {
   const e = editorOn(T, 2, 2);
   assert.strictEqual(await tableTab(e, 1, edit), true);
   assert.strictEqual(nth(e.document.lines, 2), '| 1   | 22  |');
@@ -75,13 +75,13 @@ test('T1: an empty cell gets the caret', async () => {
   assert.deepStrictEqual(sel(e), [3, 8, 3, 8]);
 });
 
-test('T2: from the last cell of a row to the first of the next, over the delimiter (REQ-028)', async () => {
+test('T2: from the last cell of a row to the first of the next, over the delimiter', async () => {
   const e = editorOn(T, 0, 7);
   await tableTab(e, 1, edit);
   assert.deepStrictEqual(sel(e), [2, 2, 2, 3]);
 });
 
-test('T3: Tab in the very last cell adds a row (REQ-029, REQ-058)', async () => {
+test('T3: Tab in the very last cell adds a row', async () => {
   const e = editorOn(T, 3, 8);
   await tableTab(e, 1, edit);
   assert.strictEqual(e.document.lines.length, 5);
@@ -93,7 +93,7 @@ test('T3: Tab in the very last cell adds a row (REQ-029, REQ-058)', async () => 
   assert.strictEqual(off.document.lines.length, 4, 'no row added');
 });
 
-test('T4: Shift+Tab goes back, wraps to the previous row, stops at the first header cell (REQ-030)', async () => {
+test('T4: Shift+Tab goes back, wraps to the previous row, stops at the first header cell', async () => {
   const e = editorOn(T, 2, 8);
   await tableTab(e, -1, edit);
   assert.deepStrictEqual(sel(e), [2, 2, 2, 3]);
@@ -143,7 +143,7 @@ test('T4: Shift+Tab never outdents an indented table row', async () => {
   assert.deepStrictEqual(vscode._executed, [], 'no outdent fallback');
 });
 
-test('T5: aligning happens in the same edit; an aligned table gets no edit (REQ-031)', async () => {
+test('T5: aligning happens in the same edit; an aligned table gets no edit', async () => {
   const e = editorOn(T, 2, 2);
   await tableTab(e, 1, edit);
   assert.strictEqual(e.editCalls, 1);
@@ -151,19 +151,19 @@ test('T5: aligning happens in the same edit; an aligned table gets no edit (REQ-
   assert.strictEqual(e.editCalls, 1, 'already aligned: no undo step');
 });
 
-test('T6: missing cells are filled while aligning (REQ-032)', async () => {
+test('T6: missing cells are filled while aligning', async () => {
   const e = editorOn('| a | b |\n|---|---|\n| 1 |', 2, 2);
   await tableTab(e, 1, edit);
   assert.strictEqual(nth(e.document.lines, 2), '| 1   |     |');
 });
 
-test('T7: Tab before the first pipe goes to the first cell (REQ-033)', async () => {
+test('T7: Tab before the first pipe goes to the first cell', async () => {
   const e = editorOn('> | a | b |\n> |---|---|\n> | 1 | 2 |', 2, 0);
   await tableTab(e, 1, edit);
   assert.deepStrictEqual(sel(e), [2, 4, 2, 5]);
 });
 
-test('the table branch runs before the column stops of markerless lines (REQ-034)', async () => {
+test('the table branch runs before the column stops of markerless lines', async () => {
   const e = editorOn(T, 2, 2);
   await command('markdownWorkbench.onTabKey')();
   assert.deepStrictEqual(
@@ -174,21 +174,21 @@ test('the table branch runs before the column stops of markerless lines (REQ-034
   assert.strictEqual(nth(e.document.lines, 2), '| 1   | 22  |');
 });
 
-test('T8: a selection over several lines keeps the block indent (REQ-035)', async () => {
+test('T8: a selection over several lines keeps the block indent', async () => {
   const e = editorOn(T, 0, 0, 2, 3);
   assert.strictEqual(await tableTab(e, 1, edit), false);
   await command('markdownWorkbench.onTabKey')();
   assert.ok(nth(e.document.lines, 0).startsWith(' '), 'block indented');
 });
 
-test('tabSelectsCell off puts the caret at the cell end (REQ-057)', async () => {
+test('tabSelectsCell off puts the caret at the cell end', async () => {
   vscode._config['tables.tabSelectsCell'] = false;
   const e = editorOn(T, 2, 2);
   await tableTab(e, 1, edit);
   assert.deepStrictEqual(sel(e), [2, 10, 2, 10]);
 });
 
-test('K2: | + Tab closes the cell and opens the next one (REQ-041, REQ-064)', async () => {
+test('K2: | + Tab closes the cell and opens the next one', async () => {
   const e = editorOn('| Name', 0, 6);
   assert.strictEqual(await tableTab(e, 1, edit), true);
   assert.strictEqual(nth(e.document.lines, 0), '| Name | ');
@@ -205,7 +205,7 @@ test('K2: | + Tab closes the cell and opens the next one (REQ-041, REQ-064)', as
   assert.strictEqual(await tableTab(editorOn('| Name', 0, 6), 1, edit), false);
 });
 
-test('tables.enabled off leaves Tab to the list handling (REQ-055)', async () => {
+test('tables.enabled off leaves Tab to the list handling', async () => {
   vscode._config['tables.enabled'] = false;
   assert.strictEqual(await tableTab(editorOn(T, 2, 2), 1, edit), false);
 });

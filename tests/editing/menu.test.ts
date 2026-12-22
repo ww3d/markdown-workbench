@@ -60,7 +60,7 @@ test('authoringMenu executes the picked command', async () => {
   );
 });
 
-test('the menu offers the table sort and column commands (REQ-052)', async () => {
+test('the menu offers the table sort and column commands', async () => {
   let offered: string[] = [];
   const orig = vscode.window.showQuickPick;
   vscode.window.showQuickPick = (items) => {

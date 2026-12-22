@@ -42,7 +42,7 @@ export function extractReleaseNotes(
 
 // CLI: node scripts/release-notes.ts <version> [changelogPath] [outFile]
 // Writes the extracted notes to outFile (or stdout). Exits non-zero on a
-// missing/empty section so a release job fails loudly instead of publishing
+// missing/empty section so a release fails loudly instead of publishing
 // blank notes.
 if (import.meta.main) {
   const [version, changelogPath, outFile] = process.argv.slice(2);

@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Webview smoke test (REQ-035 of docs/tasks/92-typescript-webview.md): starts the
+// Webview smoke test: starts the
 // BUILT dist/webview.js + dist/webview.css in a DOM (happy-dom) the way the preview
 // panel does, and asserts a visible render. The unit tests import the webview modules
 // from src/ into a DOM mock; only this run sees what the bundler made of them - a
