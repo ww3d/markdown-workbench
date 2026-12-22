@@ -1,10 +1,10 @@
-# Build orchestrator for the markdown-workbench extension.
+# Build script for the markdown-workbench extension.
 #
 # Tasks:
 #   Check     - format check (Biome + Prettier) and lint (Biome)
 #   Test      - run the node:test suites
 #   Coverage  - run tests under c8 with the coverage gate
-#   Build     - bundle the extension with esbuild into dist/
+#   Build     - bundle the extension with tsdown into dist/
 #   Package   - Build + create the .vsix with vsce
 #   Integration - Build + the integration tests in a real VS Code
 #               (@vscode/test-electron; under Linux through xvfb-run -a)
@@ -64,9 +64,8 @@ function Assert-Dependencies {
         return
     }
 
-    # In CI, never auto-install: a lockfile drift must surface as a red build,
-    # not be silently repaired - the pipeline runs its own frozen install and
-    # that stays the source of truth. -NoRestore forces the same fail-fast locally.
+    # With $env:CI set (unattended runs) or -NoRestore, never auto-install: a
+    # lockfile drift must surface as a red build, not be silently repaired.
     if ($env:CI -or $NoRestore) {
         throw "$reason - run 'pnpm install --frozen-lockfile' first."
     }
@@ -139,8 +138,8 @@ function Invoke-Package {
 }
 
 # Runs the extension in a real VS Code (the minimum version from engines.vscode
-# and the current stable one), docs/DECISIONS.md #48. Linux has no display in
-# CI or containers, so the run goes through xvfb-run there.
+# and the current stable one), docs/DECISIONS.md #48. Linux containers have no
+# display, so the run goes through xvfb-run there.
 function Invoke-Integration {
     Invoke-Step 'Integration tests (VS Code, @vscode/test-electron)' {
         if ($IsLinux) {

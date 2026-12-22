@@ -188,7 +188,7 @@ planned TypeScript migration (including .d.ts) without re-tooling; it
 requires Node 22+. Tests use
 node:test with a hand-rolled vscode mock (editable documents/editors) and
 a DOM mock that executes the webview script headlessly; c8 gates coverage
-in CI. Build tasks live in `build.ps1` (Test / Coverage / Build / Package /
+in `build.ps1`. Build tasks live in `build.ps1` (Test / Coverage / Build / Package /
 All).
 
 **Entry-export trap (found 0.24.1, broken since 0.23.0):** Rolldown's CJS
@@ -221,7 +221,7 @@ temp directory outside the repo (no node_modules on Node's upward search
 path - the installed topology), drives the bundle through the vscode mock
 and asserts real Shiki output for every one of the 18 bundled languages
 (inline colors, no `language-*` fallback). It runs as its own step right
-after the bundle in `build.ps1`, i.e. in CI's Package task.
+after the bundle in `build.ps1`.
 
 ## 22. Out of scope (deliberate, revisit on demand)
 
@@ -1434,8 +1434,8 @@ reads the clipboard - typically an AI answer - as **baseline -> candidate** in t
 diff editor: the file (or the selection, or the section the clipboard replaces) on the
 left, an editable candidate on the right, and **Apply Candidate** writes it back. The
 design round ran on #82 (tracking issue #88); everything below ships in one PR. Code
-lives in its own subject folder `src/clipboard-diff/` (the folder rules forbid more flat
-files in `src/`), tests mirror it in `tests/clipboard-diff/`.
+lives in its own subject folder `src/clipboard-diff/` (code is foldered by subject, no more
+flat files in `src/`), tests mirror it in `tests/clipboard-diff/`.
 
 **The candidate is an in-memory file system.** A `FileSystemProvider` under the scheme
 `markdown-workbench-clipboard` serves the candidate page (and the selection page) from a

@@ -1,15 +1,15 @@
-# Marketplace publish orchestrator for the markdown-workbench extension.
+# Marketplace publish script for the markdown-workbench extension.
 #
-# Publishes the attested GitHub release artifact - never a local build - to
+# Publishes the GitHub release artifact - never a local build - to
 # the VS Code Marketplace, authenticating via Entra ID (az login +
 # `vsce publish --azure-credential`; Marketplace PATs retire 12/2026, so
 # there is no PAT path). Deliberately separate from build.ps1, which stays
-# credential-free and deterministic for CI. Publishing is a manual decision
+# credential-free and deterministic. Publishing is a manual decision
 # per release; see CONTRIBUTING.md "Marketplace publishing".
 #
 # Usage: ./publish.ps1 [-Version <x.y.z>]
 #        Default: version from package.json. The tag v<version> must already
-#        exist as a GitHub release (merge to main first).
+#        exist as a GitHub release (CONTRIBUTING.md "Releasing").
 #
 # Steps, each failing hard - no fallbacks:
 #   1. Preflight: node >= 26, pnpm present, @vscode/vsce installed
@@ -19,8 +19,8 @@
 #      publisher (vsce verify-pat) - verified BEFORE download and integrity
 #      checks, so an identity mismatch fails in seconds, not after the chain
 #   2. Download vsix + SHA256SUMS.txt of release v<version> to a temp dir
-#   3. Verify checksum against SHA256SUMS.txt AND the build-provenance
-#      attestation (both mandatory; any mismatch aborts before publishing)
+#   3. Verify checksum against SHA256SUMS.txt (a mismatch aborts before
+#      publishing)
 #   4. Skip cleanly (exit 0) if the gallery already has this version
 #   5. vsce publish --packagePath <vsix> --azure-credential
 
@@ -99,7 +99,7 @@ try {
     New-Item -ItemType Directory -Path $tempDir > $null
     & gh release download $tag --repo $repo --pattern '*.vsix' --pattern 'SHA256SUMS.txt' --dir $tempDir
     if ($LASTEXITCODE -ne 0) {
-        throw "Could not download the assets of release $tag from $repo. If that release does not exist yet, merge the $Version version bump to main first (the release job tags and publishes it), then publish."
+        throw "Could not download the assets of release $tag from $repo. If that release does not exist yet, create it first (CONTRIBUTING.md, section 'Releasing'), then publish."
     }
     $vsix = @(Get-ChildItem -Path (Join-Path $tempDir '*.vsix'))
     if ($vsix.Count -ne 1) {
@@ -111,7 +111,7 @@ try {
         throw "Release $tag has no SHA256SUMS.txt asset; refusing to publish without the checksum chain."
     }
 
-    # --- 3. Verify the integrity chain (both checks mandatory) --------------
+    # --- 3. Verify the checksum (mandatory) ----------------------------------
     Write-Host '==> Verify checksum against SHA256SUMS.txt' -ForegroundColor Cyan
     # sha256sum format: "<hex> <space><space-or-*><filename>"
     $sumLine = Get-Content $sumsFile | Where-Object { $_ -match ('^([0-9a-fA-F]{64}) [ *]' + [regex]::Escape($vsix.Name) + '$') } | Select-Object -First 1
@@ -124,12 +124,6 @@ try {
         throw "Checksum mismatch for $($vsix.Name): SHA256SUMS.txt says $expectedHash, the file hashes to $actualHash. Aborting before any publish attempt."
     }
     Write-Host "Checksum OK ($actualHash)."
-
-    Write-Host '==> Verify build-provenance attestation' -ForegroundColor Cyan
-    & gh attestation verify $vsix.FullName --repo $repo
-    if ($LASTEXITCODE -ne 0) {
-        throw "Attestation verification failed for $($vsix.Name). The artifact is not provably from this repo's CI - aborting before any publish attempt."
-    }
 
     # --- 4. Idempotency: skip if the gallery already has this version -------
     Write-Host "==> Check the gallery for $extensionId $Version" -ForegroundColor Cyan
