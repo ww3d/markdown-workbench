@@ -59,11 +59,11 @@
   display: grid;
   grid-template-rows: 1fr;
 }
-.toc-sublist-wrap:has(> .toc-sublist.toc-collapsed) {
-  grid-template-rows: 0fr;
-}
 body.toc-animating .toc-sublist-wrap {
   transition: grid-template-rows 0.18s ease;
+}
+.toc-sublist-wrap:has(> .toc-sublist.toc-collapsed) {
+  grid-template-rows: 0fr;
 }
 @media (prefers-reduced-motion: reduce) {
   body.toc-animating .toc-sublist-wrap {

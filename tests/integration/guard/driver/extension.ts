@@ -13,9 +13,7 @@ import * as restore from '../../restore/scenario.ts';
 import { requireEnv } from '../../env.ts';
 
 type Result =
-  | Partial<scenario.GuardResult>
-  | restore.RestoreResult
-  | { error: string };
+  Partial<scenario.GuardResult> | restore.RestoreResult | { error: string };
 
 function runPhase(phase: string): Promise<Result> {
   const env = {

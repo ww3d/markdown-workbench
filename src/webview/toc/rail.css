@@ -33,6 +33,10 @@ body:not(.toc-left) #toc {
 body.has-toc.toc-rail #toc {
   display: flex;
 }
+/* Keep breakout tables/fences clear of the reserved rail width too. */
+body.has-toc.toc-rail {
+  --breakout-inset: calc(4em + 14px + 240px);
+}
 /* Reserve the rail's width as body padding so the centered content clears it
    (same technique as the minimap). Higher specificity than has-minimap wins. */
 body.has-toc.toc-rail.toc-left {
@@ -40,10 +44,6 @@ body.has-toc.toc-rail.toc-left {
 }
 body.has-toc.toc-rail:not(.toc-left) {
   padding-right: 240px;
-}
-/* Keep breakout tables/fences clear of the reserved rail width too. */
-body.has-toc.toc-rail {
-  --breakout-inset: calc(4em + 14px + 240px);
 }
 body.has-toc.toc-rail.has-minimap {
   --breakout-inset: calc(2em + 104px + 14px + 240px);
