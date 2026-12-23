@@ -76,8 +76,8 @@ The build writes the two bundles to `dist/` (`extension.cjs` for the extension
 host, `webview.js` + `webview.css` for the webview); every other output - the
 `.vsix` in `artifacts/packages/`, coverage in `artifacts/TestResults/`, build info,
 the test compile cache (`artifacts/obj/compile-cache`) and integration bundles in
-`artifacts/obj/`, the downloaded VS Code in `artifacts/toolset/`, scratch pages in
-`artifacts/tmp/` -
+`artifacts/obj/`, the downloaded VS Code in `artifacts/toolset/`, everything tests and
+benchmarks write in `artifacts/tmp/` -
 takes its path from `eng/layout.ts`, never from a literal.
 
 The root of those outputs (`artifacts/` under the repository) can be moved, with the Atlas order of
@@ -116,7 +116,7 @@ each scope includes its type probes; it runs in Check, not in the unit run.
 The Build task checks the bundles, not the sources: `scripts/bundle-smoke.ts` and
 `scripts/webview-smoke.ts` run the built `dist/extension.cjs` (Shiki in all 18
 languages) and `dist/webview.js` (a visible render in happy-dom) from an isolated
-temp directory, and `scripts/size-gate.ts` fails the run when a bundle outgrows its
+directory, and `scripts/size-gate.ts` fails the run when a bundle outgrows its
 limit - gzip of `webview.js` + `webview.css` (28 000 B) and of `extension.cjs`, and
 the uncompressed bytes of each webview file. A limit is never raised to make a
 change fit; raising one is a decision, not a fix.
@@ -200,6 +200,11 @@ layers `tests/integration/`, `tests/package/` and `tests/probes/`. The helpers, 
 - `tests/helpers/dist.ts` - the package layer's access to the built `dist/`; it
   throws with the remedy when a bundle is missing.
 
+A test writes only below `artifacts/tmp/run-*/`, one folder per run that goes when the run
+ends: take a folder from `scratchDir()` in `eng/scratch.ts`, never from `os.tmpdir()`. A run
+that is killed leaves its folder there; `--clean` removes it. The one exception is the virtual
+display under Linux: `xvfb-run` keeps its lock and socket in `/tmp` while it runs.
+
 Coverage gate (c8, enforced by `eng/build.ts`): 88% lines, 82% branches,
 78% functions over every `.ts` file under `src/`.
 
@@ -213,7 +218,7 @@ older checkout is no longer ignored and can be deleted), bundles the suite and t
 `artifacts/obj/integration/` (VS Code loads plain JavaScript, whatever its Node
 can strip) and runs the cases of `tests/integration/suite/*.int.ts` twice - against the
 minimum version from `engines.vscode` and against the current stable one. Each run
-gets a fresh `--user-data-dir` in the temp directory, `--disable-extensions` and a
+gets a fresh portable profile, a home folder of its own, `--disable-extensions` and a
 copy of `tests/integration/fixtures/workspace/`; a second launch on the same
 profile plays the reloaded window. The guard scenario in `guard/scenario.ts`
 carries the clipboard diff's promise that the clipboard text never reaches the
@@ -232,7 +237,9 @@ runs the scenario and quits.
   `dist/`.
 - Under Windows the runner stops before VS Code starts when the path to its
   `workbench.html` under `artifacts/toolset/vscode-test/` reaches 260 characters (VS Code would
-  hang until the timeout): check the repository out under a shorter path.
+  hang until the timeout): check the repository out under a shorter path. Under Linux and macOS it
+  stops the same way when VS Code's socket in the profile would exceed the system's limit (107 and
+  103 characters).
 - The guard's mutation run, `node tests/integration/guard-mutation.ts` (under
   Linux through `xvfb-run -a`; script `test:guard-mutation`), shows that the
   guard catches an unsaved page: it builds a copy of the repository without the

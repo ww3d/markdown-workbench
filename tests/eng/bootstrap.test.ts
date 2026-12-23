@@ -10,9 +10,9 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
-import os from 'node:os';
 import path from 'node:path';
 import { repoRoot } from '../../eng/layout.ts';
+import { scratchDir } from '../../eng/scratch.ts';
 
 const isWindows = process.platform === 'win32';
 /** The pin every case uses: the running Node, so a fetched stand-in (a copy of it) reports it. */
@@ -52,7 +52,7 @@ const hits: string[] = [];
 let shaOverride: string | undefined;
 
 before(async () => {
-  work = fs.mkdtempSync(path.join(os.tmpdir(), 'mw-bootstrap-'));
+  work = scratchDir('bootstrap-');
   // The stand-in distribution: one folder holding a copy of the running Node, packed like nodejs.org's.
   const inner = `node-v${pin}-standin`;
   const bin = path.join(work, inner, isWindows ? '' : 'bin');

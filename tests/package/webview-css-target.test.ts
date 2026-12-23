@@ -11,10 +11,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert';
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import { build } from 'tsdown';
 import config from '../../tsdown.config.ts';
+import { scratchDir } from '../../eng/scratch.ts';
 
 const FIXTURE_CSS = `.card {
   color: color-mix(in srgb, var(--fg) 30%, transparent);
@@ -28,7 +28,7 @@ const webview = config.find(
 
 async function buildFixture(target?: string): Promise<string> {
   assert.ok(webview, 'tsdown.config.ts has a webview entry');
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mdwb-css-target-'));
+  const dir = scratchDir('css-target-');
   try {
     const entry = path.join(dir, 'probe.js');
     fs.writeFileSync(entry, "import './probe.css';\n");

@@ -137,7 +137,8 @@ h.test(
       vscode.ConfigurationTarget.Global,
     );
     let written: vscode.Uri | undefined;
-    const target = fs.mkdtempSync(path.join(os.tmpdir(), 'mdwb-local-'));
+    // Outside the workspace; run.ts points the temp folder at the folder of the run.
+    const target = fs.mkdtempSync(path.join(os.tmpdir(), 'local-'));
     await dialogs.update(
       'dialog.defaultPath',
       target,

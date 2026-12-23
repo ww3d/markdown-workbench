@@ -3,9 +3,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert';
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import { chromeCandidates, removeProfile } from '../../bench/harness.ts';
+import { scratchDir } from '../../eng/scratch.ts';
 
 const cache = ['chromium-1148', 'ffmpeg-1011', 'firefox-1490'];
 
@@ -69,7 +69,7 @@ test('Linux: the Playwright cache names chrome-linux, then the system paths; no 
 });
 
 test('removeProfile deletes a profile with its files and accepts one that is gone', () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mdwb-profile-'));
+  const dir = scratchDir('profile-');
   fs.mkdirSync(path.join(dir, 'Default'));
   fs.writeFileSync(path.join(dir, 'Default', 'Cookies'), 'x');
   removeProfile(dir);

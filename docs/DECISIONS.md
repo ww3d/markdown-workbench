@@ -225,7 +225,10 @@ temp directory outside the repo (no node_modules on Node's upward search
 path - the installed topology), drives the bundle through the vscode mock
 and asserts real Shiki output for every one of the 18 bundled languages
 (inline colors, no `language-*` fallback). It runs as its own step right
-after the bundle in `build.ps1`.
+after the bundle in `build.ps1`. _(Addendum, #102: the copy lies in the repo's
+`artifacts/tmp/` now, as no test writes outside the repo; instead of the place, a
+resolve hook keeps `node_modules` away - a module the bundle loads from outside
+its own directory is an error.)_
 
 ## 22. Out of scope (deliberate, revisit on demand)
 

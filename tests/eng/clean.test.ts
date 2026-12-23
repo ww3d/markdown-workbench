@@ -4,9 +4,9 @@
 import { after, before, test } from 'node:test';
 import assert from 'node:assert';
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import { cleanHazard, cleanOutputs, physicalPath } from '../../eng/clean.ts';
+import { scratchDir } from '../../eng/scratch.ts';
 
 let base: string;
 let repo: string;
@@ -14,7 +14,7 @@ let home: string;
 
 before(() => {
   // realpath: the temp folder itself may be reached through a link (macOS /var, a Windows short name).
-  base = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'mw-clean-')));
+  base = fs.realpathSync(scratchDir('clean-'));
   repo = path.join(base, 'work', 'repo');
   home = path.join(base, 'users', 'me');
   for (const dir of [

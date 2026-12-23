@@ -4,7 +4,7 @@
 // Measures the time from loading dist/extension.cjs to the first `render` message the host
 // posts after the webview's `ready`: require of the bundle, `activate`, resolving a custom
 // editor and answering `ready`, in the topology of the bundle smoke (dist/ copied to a
-// fresh directory under os.tmpdir(), vscode replaced by the test mock). A second value
+// fresh directory, vscode replaced by the test mock). A second value
 // runs to the first render with highlighted code (`class="shiki`): Shiki loads in the
 // background after activation, so the first value alone does not show what the reader
 // waits for to see highlighted code. Every measurement is a fresh Node process, so no run
@@ -21,12 +21,12 @@
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import { createRequire } from 'node:module';
-import os from 'node:os';
 import path from 'node:path';
 import { layoutPath } from '../eng/layout.ts';
 import { install, MockDocument } from '../tests/helpers/vscode-mock.ts';
 import { formatStats, stats } from './dist-page.ts';
 import { cli } from './harness.ts';
+import { scratchDir } from '../eng/scratch.ts';
 
 const { flag, opt } = cli(process.argv.slice(2));
 
@@ -50,7 +50,7 @@ interface Timings {
 
 /** One measurement in this process. */
 async function once(): Promise<Timings> {
-  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'mdwb-activation-'));
+  const tmp = scratchDir('activation-');
   try {
     fs.cpSync(layoutPath('dist'), tmp, { recursive: true });
     const vscode = install();

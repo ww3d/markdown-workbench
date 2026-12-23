@@ -9,8 +9,9 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { layoutPath, repoRoot } from '../../eng/layout.ts';
+import { repoRoot } from '../../eng/layout.ts';
 import { builtDist } from '../helpers/dist.ts';
+import { scratchDir } from '../../eng/scratch.ts';
 
 builtDist();
 
@@ -20,8 +21,7 @@ const YEAR = 365 * 24 * 60 * 60;
 
 let work = '';
 before(() => {
-  fs.mkdirSync(layoutPath('tmp'), { recursive: true });
-  work = fs.mkdtempSync(path.join(layoutPath('tmp'), 'reproducible-'));
+  work = scratchDir('reproducible-');
 });
 after(() => {
   fs.rmSync(work, { recursive: true, force: true });

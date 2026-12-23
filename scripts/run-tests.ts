@@ -8,6 +8,7 @@
 import { spawnSync } from 'node:child_process';
 import os from 'node:os';
 import path from 'node:path';
+import { runDir } from '../eng/scratch.ts';
 
 /** The arguments of the child `node`: test mode, one test process per core, then the caller's. */
 export function testArgs(
@@ -29,6 +30,8 @@ if (
   process.argv[1] &&
   path.resolve(process.argv[1]) === path.resolve(import.meta.filename)
 ) {
+  // Before the start, so all test processes share one folder.
+  runDir();
   const { status, signal } = spawnSync(
     process.execPath,
     testArgs(os.availableParallelism(), process.argv.slice(2)),

@@ -51,7 +51,8 @@ const DIRTY_LIMIT_MS = 800;
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 function markerFor(userDataDir: string): string {
-  return `mdwb-guard-${path.basename(userDataDir)}`;
+  // The folder of the profile; `user-data` itself is called the same in each.
+  return `mdwb-guard-${path.basename(path.dirname(userDataDir))}`;
 }
 
 function clipFor(marker: string): string {
