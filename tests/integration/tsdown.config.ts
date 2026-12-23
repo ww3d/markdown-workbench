@@ -10,6 +10,8 @@ const common: UserConfig = {
   format: 'cjs',
   platform: 'node',
   deps: { neverBundle: ['vscode'] },
+  // CJS on purpose, as at the shipped host bundle (tsdown.config.ts).
+  checks: { legacyCjs: false },
   // The case files register their cases on load; package.json "sideEffects" would let the bundler drop that.
   treeshake: false,
   clean: true,
