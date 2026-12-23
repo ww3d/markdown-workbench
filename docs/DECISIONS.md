@@ -1511,7 +1511,7 @@ re-titles it after every swap - a set title would travel along with the swap and
 precondition on the command, only on its button) for every text diff, ours and foreign;
 it keeps tab position and pin. The command returns silently where it cannot reopen a side,
 so **Swap Diff Sides** checks the tab afterwards and reports a skipped swap. No 1.85
-branch: `engines.vscode` is `^1.100.0` since #84. Its button shows only where VS Code's
+branch: `engines.vscode` is well above it (#52). Its button shows only where VS Code's
 own is hidden (`!activeCompareEditorCanSwap`, false where the left side is read-only, as
 in a Git diff), so a diff never shows two; after a swap it closes other clean tabs of the
 same two sides in the group, since VS Code opens a Git change reopened after a swap in its
@@ -2032,6 +2032,7 @@ measured height` heisst jetzt `the breadcrumb reserves body top padding from its
 - **Integrationssuite als Bundle.** Das Mindest-VS-Code 1.100 laeuft auf Node 20.19 (Electron 34) ohne
   Type-Stripping und laedt keine `.ts`-Datei; Suite und Treiber-Extension baut `tests/integration/tsdown.config.ts`
   vor dem Lauf zu CJS nach `artifacts/obj/integration`, die Faelle stehen in einer statischen Liste.
+  _(Addendum: the minimum is 1.150 since #52; its Node strips types, the bundle stays.)_
 - **Shiki per `import()`.** `initHighlighter` laedt Shiki dynamisch; Rolldown legt den Kern in einen eigenen
   Lazy-Chunk. `dist/extension.cjs` sinkt dadurch von 154 572 auf rund 75 600 B gzip. Shiki laedt im Hintergrund
   direkt nach `activate`; der Gewinn ist die Zeit bis zum ersten Render (P7), nicht die Zeit bis zum ersten
@@ -2056,7 +2057,7 @@ measured height` heisst jetzt `the breadcrumb reserves body top padding from its
 - **`target: 'chrome132'`** im Webview-Eintrag von `tsdown.config.ts`: microsoft/vscode, Branch `release/1.100`,
   `.npmrc` `target="34.5.1"`; releases.electronjs.org fuehrt Electron 34.5.1 mit Chrome 132.0.6834.210. Das Ziel
   gilt auch fuer das CSS, das damit nie darunter heruntergerechnet wird (Test `the webview stylesheet build
-keeps nesting and color-mix as written`).
+keeps nesting and color-mix as written`). _(Addendum: `chrome150` since #52.)_
 - **Sofort-Stand nach Neustart:**
   - Obergrenze `MAX_RESTORE_HTML_CHARS` = 512 KiB (`src/webview/restore/state.ts`). VS Code nennt fuer
     `setState` keine Grenze (Vorab-Klaerung 3), schickt aber bei jedem Aufruf den ganzen State als JSON an den
@@ -2076,7 +2077,8 @@ keeps nesting and color-mix as written`).
 - **Abhaengigkeiten:** `typescript` 7.0.2, `@types/node` 26.x (folgt dem Node-Major), `@tsdown/css`
   0.23.0 und `morphdom` 2.7.8 exakt gepinnt. `@types/vscode` steht bewusst exakt auf 1.100.0 statt "latest"
   (1.138.0): die Typpruefung soll nur APIs kennen, die `engines.vscode ^1.100.0` zusichert; `package.json` traegt
-  keinen Kommentar, darum steht der Grund hier.
+  keinen Kommentar, darum steht der Grund hier. _(Addendum: the versions moved with #52, `@types/vscode` with the
+  minimum VS Code.)_
 - **P6 gesenkt, nichts gestrichen** (ww3d/markdown-workbench#98): Aufloesung und Quelltext je Datei werden ueber
   die Generationen gemerkt (`tests/helpers/vscode-hooks.ts`), Wartezeiten der Tests laufen auf der Mock-Uhr,
   die Typbereichs-Tests laufen in Check statt im Unit-Lauf, die Testprozesse erben den Compile-Cache ueber
@@ -2216,3 +2218,21 @@ angeglichen.
   den der Controller startet; unter Windows lief er auf der Entwickler-Maschine (PR-Body, "Wie getestet").
 - Die Bash-Fassung des Bootstraps (`tools.sh`) ist unter Windows nicht ausfuehrbar (Git Bash meldet MINGW); ihre
   Tests (`tests/eng/bootstrap.test.ts`) laufen dort, wo `uname` Linux oder Darwin sagt, also im Linux-Lauf.
+
+## 52. The minimum VS Code follows the newest API types (#145)
+
+`engines.vscode` is `^1.150.0` and `@types/vscode` 1.150.0. This revises the pin of #50, which
+held the types at the old minimum 1.100.0: the types may only offer APIs the minimum has, so an
+update of one moves the other (decision of the maintainer, 2026-10-25, on #105). `vsce` rejects
+types newer than the engine.
+
+- **Price:** VS Code 1.149 and older keeps the last version of the extension that supports it.
+- **Webview target:** `chrome150`. VS Code 1.150.0 reports Electron 43.8.13, Chrome 150.0.7871.250
+  and Node 24.22.3 in its own `process.versions`, so the value comes from the product itself.
+- **`onlyBundle` in `tsdown.config.ts`:** each bundle lists the packages it may inline, so a new
+  one in the dependency graph fails the build. Rejected: `onlyBundle: false`, which only hides the hint.
+- **The host bundle stays CJS:** the warning of tsdown is meant for published libraries, and VS Code
+  is the only one who loads this bundle. Switching to an ES module would touch the size gate, the
+  smoke tests and the package tests, so it is no part of an update.
+- **pnpm's release age stays on:** pnpm installs a version only 24 hours after its release, and
+  `pnpm outdated` counts the same way. "Newest" means the newest by that rule.

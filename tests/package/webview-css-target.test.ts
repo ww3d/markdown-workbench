@@ -49,8 +49,8 @@ async function buildFixture(target?: string): Promise<string> {
   }
 }
 
-test('the webview entry targets Chrome 132, the Electron of the minimum VS Code', () => {
-  assert.strictEqual(webview?.target, 'chrome132');
+test('the webview entry targets Chrome 150, the Electron of the minimum VS Code', () => {
+  assert.strictEqual(webview?.target, 'chrome150');
 });
 
 test('the webview stylesheet build keeps nesting and color-mix as written', async () => {

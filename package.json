@@ -2,7 +2,7 @@
   "name": "markdown-workbench",
   "displayName": "Markdown Workbench",
   "description": "Interactive markdown preview with toggleable checkboxes, minimap, modern tables and authoring tools. Toggles are mirrored surgically into the source file.",
-  "version": "0.37.0",
+  "version": "0.38.0",
   "publisher": "ww3d",
   "license": "MIT",
   "type": "module",
@@ -16,7 +16,7 @@
     "url": "https://github.com/ww3d/markdown-workbench"
   },
   "engines": {
-    "vscode": "^1.100.0",
+    "vscode": "^1.150.0",
     "node": ">=26"
   },
   "packageManager": "pnpm@12.30.1",
@@ -849,7 +849,7 @@
     "@biomejs/biome": "2.6.11",
     "@tsdown/css": "0.23.11",
     "@types/node": "26.6.12",
-    "@types/vscode": "1.100.0",
+    "@types/vscode": "1.150.0",
     "@vscode/codicons": "0.0.46-24",
     "@vscode/test-electron": "4.0.0",
     "@vscode/vsce": "^4.1.1",

@@ -138,10 +138,10 @@ also serves those pure modules and the table model outside the extension host.
 tsdown builds two entries (`tsdown.config.ts`), both into `dist/`: the extension host
 as one CJS bundle (`dist/extension.cjs`, platform `node`, `vscode` external) and the
 webview as one minified browser IIFE (`dist/webview.js`, morphdom inlined, target
-`chrome132` - the Chromium of the minimum VS Code 1.100) plus the stylesheets its
+`chrome150` - the Chromium of the minimum VS Code 1.150) plus the stylesheets its
 modules import, merged in import order into `dist/webview.css`. [erfuellt]
 (tests/package/assets.test.ts: "the vsix carries the webview bundle and no sources";
-tests/package/webview-css-target.test.ts: "the webview entry targets Chrome 132, the Electron
+tests/package/webview-css-target.test.ts: "the webview entry targets Chrome 150, the Electron
 of the minimum VS Code"; `scripts/webview-smoke.ts` runs the built bundle) The host
 bundle carries no webview code. [erfuellt] (tests/package/assets.test.ts: "the
 extension-host bundle carries no webview code") The build gate fails when a bundle
@@ -214,7 +214,7 @@ stand waits for the loading highlighter and is kept once it is ready (0 renders)
 highlighter that never settles renders the waiting stand after the wait bound") A real
 VS Code restart shows the stand without a host render. [erfuellt] (tests/integration/run.ts:
 "restart in a normal window, restart: the restored preview shows its stand with 0 host
-renders (P8)", on VS Code 1.100.0 and stable)
+renders (P8)", on VS Code 1.150.0 and stable)
 
 ## Rendering pipeline
 

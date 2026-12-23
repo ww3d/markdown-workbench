@@ -5,8 +5,8 @@
 // save, code actions) on it - on every keystroke. Where the page is the
 // focused editor (either side of a diff), the save goes through "Save without
 // Formatting", which skips them; elsewhere document.save() stays, and the
-// edits made while that save runs - from the call on, since VS Code 1.100 runs
-// the save actions before onWillSaveTextDocument - are marked as save actions
+// edits made while that save runs - from the call on, since VS Code runs the save
+// actions before onWillSaveTextDocument (measured on 1.100) - are marked as save actions
 // so they never reach the real file. Save actions run before the write, so on did-save
 // whatever the page holds beyond the written text is the user's and is passed
 // on after all (sync.ts reconcileSaved).

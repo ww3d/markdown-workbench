@@ -40,7 +40,7 @@ function isDiffTab(tab: vscode.Tab): tab is DiffTab {
 }
 
 // A throwaway repository with one changed file, in the workspace copy: Git in
-// VS Code 1.100.0 opens no repository outside the workspace.
+// VS Code opens no repository outside the workspace (measured on 1.100.0).
 async function gitChange(): Promise<{
   dir: string;
   uri: vscode.Uri;
@@ -77,8 +77,8 @@ function diffTabsOf(uri: vscode.Uri): DiffTab[] {
     );
 }
 
-// Index of the diff tab in its group, read afresh: VS Code 1.100.0 hands out
-// new tab objects after a change.
+// Index of the diff tab in its group, read afresh: VS Code may hand out
+// new tab objects after a change (measured on 1.100.0).
 function positionOf(tab: DiffTab): number {
   return vscode.window.tabGroups.activeTabGroup.tabs.findIndex(
     (t) =>

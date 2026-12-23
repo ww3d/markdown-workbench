@@ -210,8 +210,8 @@ Coverage gate (c8, enforced by `eng/build.ts`): 88% lines, 82% branches,
 `tests/integration/run.ts` downloads VS Code into `artifacts/toolset/vscode-test/` (the layout's
 `toolset`, git- and vsix-ignored with the other outputs; a `.vscode-test/` left at the repository root by an
 older checkout is no longer ignored and can be deleted), bundles the suite and the guard driver with tsdown into
-`artifacts/obj/integration/` (VS Code 1.100 runs Node 20.19, which cannot strip
-types) and runs the cases of `tests/integration/suite/*.int.ts` twice - against the
+`artifacts/obj/integration/` (VS Code loads plain JavaScript, whatever its Node
+can strip) and runs the cases of `tests/integration/suite/*.int.ts` twice - against the
 minimum version from `engines.vscode` and against the current stable one. Each run
 gets a fresh `--user-data-dir` in the temp directory, `--disable-extensions` and a
 copy of `tests/integration/fixtures/workspace/`; a second launch on the same
@@ -226,7 +226,7 @@ runs the scenario and quits.
 - Under Linux the run needs a display: `node eng/build.ts --task Integration` goes through
   `xvfb-run -a` (package `xvfb`); by hand run
   `xvfb-run -a node tests/integration/run.ts`. Windows and macOS run it directly.
-- `MDWB_VERSIONS=1.139.1,stable` narrows the versions, `MDWB_ONLY=guard` runs one
+- `MDWB_VERSIONS=1.150.0,stable` narrows the versions, `MDWB_ONLY=guard` runs one
   suite file (without the window guard), `MDWB_ONLY=window-guard` only the window
   guard. Build first (`node eng/build.ts --task Integration` does): both runs load
   `dist/`.
