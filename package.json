@@ -877,8 +877,9 @@
     "url": "https://github.com/ww3d/markdown-workbench/issues"
   },
   "scripts": {
-    "test": "node --env-file=tests/helpers/compile-cache.env scripts/run-tests.ts --import ./tests/helpers/setup.ts \"tests/*.test.ts\" \"tests/!(package|probes)/**/*.test.ts\"",
+    "test": "node --env-file=tests/helpers/compile-cache.env scripts/run-tests.ts --import ./tests/helpers/setup.ts \"tests/*.test.ts\" \"tests/!(package|probes|realtime)/**/*.test.ts\"",
     "test:package": "node --test \"tests/package/**/*.test.ts\"",
+    "test:realtime": "node --test --test-concurrency=1 --import ./tests/helpers/setup.ts \"tests/realtime/**/*.test.ts\"",
     "test:probes": "node --test \"tests/probes/**/*.test.ts\"",
     "test:integration": "node tests/integration/run.ts",
     "test:guard-mutation": "node tests/integration/guard-mutation.ts",

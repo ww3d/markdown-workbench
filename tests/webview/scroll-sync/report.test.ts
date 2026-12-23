@@ -154,7 +154,7 @@ test('a burst of scroll events schedules one animation frame', async () => {
   );
 });
 
-test('a deferred scroll post delivers the rest position once the window passes', async () => {
+test('a deferred scroll post delivers the rest position once the window passes', async (t) => {
   const r = await startWebview({ docHeight: 8000, viewHeight: 800 });
   await seedLineEntries(r, [
     { line: 0, top: 0 },
@@ -162,6 +162,7 @@ test('a deferred scroll post delivers the rest position once the window passes',
   ]);
   const lines = () =>
     r.state.posted.flatMap((m) => (m.type === 'scrolled' ? [m.line] : []));
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: Date.now() });
   r.window.scrollY = 400;
   scroll(r); // posts at once (line 10)
   r.window.scrollY = 800;
@@ -169,7 +170,7 @@ test('a deferred scroll post delivers the rest position once the window passes',
   r.window.scrollY = 1200;
   scroll(r); // still deferred: the trailing post takes the latest position
   assert.deepStrictEqual(lines(), [10]);
-  await new Promise((resolve) => setTimeout(resolve, 80));
+  t.mock.timers.tick(80);
   assert.deepStrictEqual(
     lines(),
     [10, 30],

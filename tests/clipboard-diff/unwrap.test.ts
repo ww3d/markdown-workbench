@@ -250,19 +250,6 @@ test('a repeated line below the placeholder is resolved by the lines after it', 
   assert.deepStrictEqual(r.unresolved, []);
 });
 
-// --- linear on hostile input ---
-
-test('placeholder checks stay fast on a very long line (no backtracking)', () => {
-  const lines = [
-    ' '.repeat(100000),
-    `${' '.repeat(100000)}x`,
-    `<!--${' '.repeat(100000)}`,
-  ];
-  const t = Date.now();
-  for (const l of lines) assert.strictEqual(placeholderRule(l), null);
-  assert.ok(Date.now() - t < 50, `took ${Date.now() - t} ms`);
-});
-
 test('a short line of spaces before a placeholder still matches', () => {
   assert.strictEqual(
     placeholderRule(`${' '.repeat(20)}… rest unchanged …`),

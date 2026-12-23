@@ -2166,7 +2166,7 @@ angeglichen.
   **Grenze:** `SHASUMS256.txt` kommt vom selben Server wie das Archiv und schuetzt vor Uebertragungsfehlern und
   einem beschaedigten Mirror, nicht vor einem manipulierten Release; die Signatur (`SHASUMS256.txt.asc`) wird
   nicht geprueft (braucht GPG auf der Maschine). `MARKDOWN_WORKBENCH_NODE_DIST_URL` ersetzt die Quelle (Mirror,
-  und der Test-Server von `tests/eng/bootstrap.test.ts`).
+  und der Test-Server von `tests/realtime/bootstrap.test.ts`).
 - **Proxy mit eigenem Zertifikat:** Beide Bootstrap-Skripte setzen `NODE_USE_SYSTEM_CA=1` (ein vom Aufrufer
   gesetzter Wert bleibt), bevor Node oder npm laufen; es gilt damit fuer `npm install pnpm` und fuer alles, was der
   Build unter Node startet. Beleg ist die Node-CLI-Doku (v26): `--use-system-ca` seit v23.8.0, auf anderen Systemen
@@ -2176,12 +2176,12 @@ angeglichen.
   (u.a. Vertrauenswuerdige Stammzertifizierungsstellen); Linux und andere: die Standarddatei und das
   Standardverzeichnis von OpenSSL (typisch `/etc/ssl/cert.pem`, `/etc/ssl/certs`), `SSL_CERT_FILE` und
   `SSL_CERT_DIR` gelten. Das Holen des Node-Archivs selbst (`curl`, `Invoke-WebRequest`) ist davon nicht
-  beruehrt. Tests: `tests/eng/bootstrap.test.ts` (Variable gesetzt, Aufrufer-Wert bleibt, der `npm` des
+  beruehrt. Tests: `tests/realtime/bootstrap.test.ts` (Variable gesetzt, Aufrufer-Wert bleibt, der `npm` des
   pnpm-Holens sieht sie). Nicht verifiziert: ein echter Proxy mit eigenem Zertifikat (kein solcher hier).
 - **Abbruch haelt nichts Halbes zurueck (`tools.sh`):** Ein `mktemp` oder `mv`, das fehlschlaegt (Platte voll,
   nicht beschreibbar), endet mit einer eigenen Meldung statt mit einem Schreibversuch nach `/SHASUMS256.txt`. Ein
   `trap` (EXIT, INT, TERM) raeumt den Ordner `.tools/node/.download-*` auf jedem Weg hinaus, auch nach Ctrl-C
-  (Exit 130 beziehungsweise 143); `tools.ps1` tat das schon im `finally`. Tests: `tests/eng/bootstrap.test.ts`, Block
+  (Exit 130 beziehungsweise 143); `tools.ps1` tat das schon im `finally`. Tests: `tests/realtime/bootstrap.test.ts`, Block
   "tools.sh keeps no half-installed Node behind" (mit nachgestellten `mktemp`, `mv`, `tar`; nur unter Linux/macOS).
 - **Layout (`eng/layout.ts`):** Zweig `log` neu; die Wurzel ist verlegbar nach der Atlas-Rangfolge
   Parameter (`--artifacts-dir`, `-artifactsDir`) vor Umgebung (`MARKDOWN_WORKBENCH_ARTIFACTS_DIR`) vor
@@ -2220,7 +2220,7 @@ angeglichen.
 - Der Linux-Lauf der Verbrauchertopologie (nichts installiert ausser bash, curl, tar) ist Sache eines Web-Laufs,
   den der Controller startet; unter Windows lief er auf der Entwickler-Maschine (PR-Body, "Wie getestet").
 - Die Bash-Fassung des Bootstraps (`tools.sh`) ist unter Windows nicht ausfuehrbar (Git Bash meldet MINGW); ihre
-  Tests (`tests/eng/bootstrap.test.ts`) laufen dort, wo `uname` Linux oder Darwin sagt, also im Linux-Lauf.
+  Tests (`tests/realtime/bootstrap.test.ts`) laufen dort, wo `uname` Linux oder Darwin sagt, also im Linux-Lauf.
 
 ## 52. The minimum VS Code follows the newest API types (#145)
 

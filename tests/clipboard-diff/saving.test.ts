@@ -2,7 +2,7 @@
 // (src/clipboard-diff/saving.ts): saveWithoutFormatting vs document.save,
 // save actions never reaching the file, re-save after a save, failed save
 // warnings, and reconciling edits that arrived after the write on did-save.
-import { test } from 'node:test';
+import { mock, test } from 'node:test';
 import assert from 'node:assert';
 import {
   opened,
@@ -11,6 +11,7 @@ import {
   setText,
   setup,
   SCHEME,
+  tick,
 } from '../helpers/clipboard-diff-setup.ts';
 import { nth } from '../helpers/nth.ts';
 import { install, loadFresh, makeUri } from '../helpers/vscode-mock.ts';
@@ -37,7 +38,7 @@ test('every candidate change is saved at once into memory, with a growing mtime'
   const doc = pageDoc(vscode, session.candidateUri);
   await setText(vscode, doc, 'cand edited\n');
   await setText(vscode, doc, 'cand edited twice\n');
-  for (let i = 0; i < 5; i++) await new Promise((r) => setTimeout(r, 0));
+  await tick();
   // The second change lands inside the first save, which writes it too.
   assert.ok(doc.saves >= 1);
   assert.strictEqual(doc.isDirty, false);
@@ -57,12 +58,12 @@ test('a failed save is reported without the page content', async () => {
   const doc = pageDoc(vscode, session.candidateUri);
   doc.onSave = async () => false;
   await setText(vscode, doc, 'SECRET-CONTENT 2');
-  await new Promise((r) => setTimeout(r, 0));
+  await tick();
   assert.strictEqual(vscode._warnings.length, 1);
   assert.ok(!String(nth(vscode._warnings, 0).message).includes('SECRET'));
   doc.onSave = () => Promise.reject(new Error('SECRET-CONTENT in an error'));
   await setText(vscode, doc, 'SECRET-CONTENT 3');
-  await new Promise((r) => setTimeout(r, 0));
+  await tick();
   assert.strictEqual(vscode._warnings.length, 2);
   assert.ok(!String(nth(vscode._warnings, 1).message).includes('SECRET'));
 });
@@ -78,7 +79,7 @@ test('the focused primary page is saved without the save participants', async ()
     participants++;
   };
   await setText(vscode, doc, 'cand edited\n');
-  await new Promise((r) => setTimeout(r, 0));
+  await tick();
   assert.strictEqual(vscode._savedWithoutFormatting, 1);
   assert.strictEqual(participants, 0);
   assert.strictEqual(doc.isDirty, false);
@@ -99,7 +100,7 @@ test('typing on the focused selection page (left side of the diff) is saved with
   const edit = new vscode.WorkspaceEdit();
   edit.insert(page.uri, new vscode.Position(1, 3), '!');
   await vscode.workspace.applyEdit(edit);
-  for (let i = 0; i < 5; i++) await new Promise((r) => setTimeout(r, 0));
+  await tick();
   assert.strictEqual(vscode._savedWithoutFormatting, 1);
   assert.strictEqual(participants, 0);
   assert.strictEqual(page.isDirty, false);
@@ -121,7 +122,7 @@ test('a document.save resolving false because typing went on is no failure: save
     return false;
   };
   await setText(vscode, doc, 'cand edited\n');
-  for (let i = 0; i < 10; i++) await new Promise((r) => setTimeout(r, 0));
+  await tick();
   assert.strictEqual(vscode._warnings.length, 0);
   assert.strictEqual(doc.saves, 2);
   assert.strictEqual(doc.isDirty, false);
@@ -146,7 +147,7 @@ test('save-action edits on the selection page never reach the file (not focused:
   const edit = new vscode.WorkspaceEdit();
   edit.insert(page.uri, new vscode.Position(1, 3), '!');
   await vscode.workspace.applyEdit(edit);
-  for (let i = 0; i < 5; i++) await new Promise((r) => setTimeout(r, 0));
+  await tick();
   assert.strictEqual(
     page.getText(),
     'one\ntwo!',
@@ -173,7 +174,7 @@ test('an edit arriving during a document.save is saved right after it', async ()
     await setText(vscode, d, 'typed during the save\n');
   };
   await setText(vscode, doc, 'cand edited\n');
-  for (let i = 0; i < 5; i++) await new Promise((r) => setTimeout(r, 0));
+  await tick();
   assert.strictEqual(doc.isDirty, false);
   assert.strictEqual(
     pageStore(vscode).textOf(session.candidateUri),
@@ -203,7 +204,7 @@ test('typing during the save on the selection page reaches the file, the save ac
   const edit = new vscode.WorkspaceEdit();
   edit.insert(page.uri, new vscode.Position(1, 3), '!');
   await vscode.workspace.applyEdit(edit);
-  for (let i = 0; i < 10; i++) await new Promise((r) => setTimeout(r, 0));
+  await tick();
   assert.strictEqual(page.getText(), 'one\ntwo!?');
   assert.strictEqual(file.getText(), 'one \ntwo!?\n', 'typed, not trimmed');
   assert.strictEqual(page.isDirty, false);
@@ -217,7 +218,7 @@ test('a failed save of the focused page warns once and does not retry', async ()
   vscode.window.activeTextEditor = new vscode.MockEditor(doc);
   doc.onSave = () => Promise.resolve(false);
   await setText(vscode, doc, 'cand edited\n');
-  for (let i = 0; i < 10; i++) await new Promise((r) => setTimeout(r, 0));
+  await tick();
   assert.strictEqual(vscode._savedWithoutFormatting, 1, 'one attempt');
   assert.strictEqual(
     vscode._warnings.filter((w) => /could not keep/.test(String(w.message)))
@@ -233,10 +234,11 @@ test('a save window VS Code opened expires when no did-save follows', async () =
   );
   const saver = new PageSaver();
   const doc = { uri: makeUri(SCHEME, '/1/a.md') };
-  const opened = (since: number) => ({ since, own: false });
-  saver.saving.set(doc.uri.toString(), opened(Date.now()));
+  mock.timers.reset(); // the clock an earlier setup() left
+  mock.timers.enable({ apis: ['Date'] });
+  saver.saving.set(doc.uri.toString(), { since: Date.now(), own: false });
   assert.strictEqual(saver.isSaving(doc), true);
-  saver.saving.set(doc.uri.toString(), opened(Date.now() - SAVE_WINDOW_MS - 1));
+  mock.timers.tick(SAVE_WINDOW_MS + 1);
   assert.strictEqual(saver.isSaving(doc), false);
 });
 
@@ -260,7 +262,7 @@ test('an own document.save outlasting SAVE_WINDOW_MS keeps its save actions out 
   const edit = new vscode.WorkspaceEdit();
   edit.insert(page.uri, new vscode.Position(1, 3), '!');
   await vscode.workspace.applyEdit(edit);
-  for (let i = 0; i < 5; i++) await new Promise((r) => setTimeout(r, 0));
+  await tick();
   assert.strictEqual(page.getText(), 'one\ntwo!', 'the participant trimmed');
   assert.strictEqual(
     file.getText(),
@@ -294,7 +296,7 @@ test('will-save of an own document.save keeps its window open: a later will-save
   const edit = new vscode.WorkspaceEdit();
   edit.insert(page.uri, new vscode.Position(1, 3), '!');
   await vscode.workspace.applyEdit(edit);
-  for (let i = 0; i < 10; i++) await new Promise((r) => setTimeout(r, 0));
+  await tick();
   assert.strictEqual(page.getText(), 'one\ntwo!', 'the listener trimmed');
   assert.strictEqual(
     file.getText(),
