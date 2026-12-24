@@ -92,7 +92,7 @@ body.mw-no-text-select {
 :focus:not(:focus-visible) {
   outline: none;
 }
-#content {
+body > #content {
   max-width: var(--mc-max-width, 980px);
   margin: 0 auto;
 } /* configurable: markdownWorkbench.preview.maxWidth */
@@ -104,7 +104,7 @@ body.has-minimap.minimap-left {
   padding-left: 104px;
 }
 /* Minimap: scaled clone of the rendered content, editor minimap tokens */
-#minimap {
+body > #minimap {
   position: fixed;
   top: 0;
   right: 0;
@@ -118,13 +118,13 @@ body.has-minimap.minimap-left {
   cursor: default;
   user-select: none;
 }
-body.minimap-left #minimap {
+body.minimap-left > #minimap {
   left: 0;
   right: auto;
   border-left: none;
   border-right: 1px solid var(--border);
 }
-#minimap-slider {
+#minimap > #minimap-slider {
   position: absolute;
   left: 0;
   right: 0;
@@ -145,10 +145,10 @@ body.minimap-left #minimap {
   opacity: 1;
 }
 
-body.has-minimap #minimap {
+body.has-minimap > #minimap {
   display: block;
 }
-#minimap-content {
+#minimap > #minimap-content {
   transform-origin: top left;
   pointer-events: none;
   will-change: transform;
@@ -511,7 +511,7 @@ li.task.done > p > .task-row .task-label {
    button (FAB) that opens the same TOC in an overlay. Theming via VS Code
    theme tokens, like the minimap and scrollbar. Rail/FAB reserve is mirrored
    by the width threshold in webview.js so the rail never overlaps content. */
-#toc {
+body > #toc {
   position: fixed;
   top: 0;
   bottom: 2.4em;
@@ -529,15 +529,15 @@ li.task.done > p > .task-row .task-label {
      highlight delta and reveal cannot dirty the document's layout. */
   contain: layout paint;
 }
-body.toc-left #toc {
+body.toc-left > #toc {
   left: 0;
   border-right: 1px solid var(--border);
 }
-body:not(.toc-left) #toc {
+body:not(.toc-left) > #toc {
   right: 0;
   border-left: 1px solid var(--border);
 }
-body.has-toc.toc-rail #toc {
+body.has-toc.toc-rail > #toc {
   display: flex;
 }
 /* Reserve the rail's width as body padding so the centered content clears it
@@ -556,7 +556,7 @@ body.has-toc.toc-rail.has-minimap {
   --breakout-inset: calc(2em + 104px + 14px + 240px);
 }
 
-#toc-title {
+#toc > #toc-title {
   font-size: 0.72em;
   font-weight: 600;
   text-transform: uppercase;
@@ -564,7 +564,7 @@ body.has-toc.toc-rail.has-minimap {
   color: var(--muted);
   padding: 0 0.6em 0.6em;
 }
-#toc-list,
+#toc > #toc-list,
 .toc-sublist {
   list-style: none;
   margin: 0;
@@ -742,7 +742,7 @@ body.toc-animating .toc-sublist-wrap {
 
 /* FAB + overlay (narrow view). The button sits on the TOC side above the hint
    bar; a click opens the same TOC as a floating card over a dimming backdrop. */
-#toc-fab {
+body > #toc-fab {
   position: fixed;
   bottom: 2.4em;
   z-index: 6;
@@ -762,32 +762,32 @@ body.toc-animating .toc-sublist-wrap {
   cursor: pointer;
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.28);
 }
-body.toc-left #toc-fab {
+body.toc-left > #toc-fab {
   left: 1.2em;
 }
-body:not(.toc-left) #toc-fab {
+body:not(.toc-left) > #toc-fab {
   right: 1.2em;
 }
-body.has-toc.toc-fab #toc-fab {
+body.has-toc.toc-fab > #toc-fab {
   display: inline-flex;
 }
-#toc-fab:hover {
+body > #toc-fab:hover {
   background: var(
     --vscode-button-hoverBackground,
     var(--vscode-list-hoverBackground)
   );
 }
-#toc-backdrop {
+body > #toc-backdrop {
   position: fixed;
   inset: 0;
   z-index: 6;
   display: none;
   background: rgba(0, 0, 0, 0.35);
 }
-body.toc-open #toc-backdrop {
+body.toc-open > #toc-backdrop {
   display: block;
 }
-body.toc-fab.toc-open #toc {
+body.toc-fab.toc-open > #toc {
   display: flex;
   z-index: 7;
   top: auto;
@@ -798,11 +798,11 @@ body.toc-fab.toc-open #toc {
   border-radius: 10px;
   box-shadow: 0 4px 16px rgba(0, 0, 0, 0.35);
 }
-body.toc-fab.toc-open.toc-left #toc {
+body.toc-fab.toc-open.toc-left > #toc {
   left: 1.2em;
   right: auto;
 }
-body.toc-fab.toc-open:not(.toc-left) #toc {
+body.toc-fab.toc-open:not(.toc-left) > #toc {
   right: 1.2em;
   left: auto;
 }
@@ -849,7 +849,7 @@ body.has-breadcrumb {
 
 /* contain: layout paint isolates the bars' relayout/repaint from the document,
    so a per-scroll content update inside them cannot dirty the page's layout. */
-#breadcrumb {
+body > #breadcrumb {
   position: fixed;
   top: 0;
   z-index: 4;
@@ -869,7 +869,7 @@ body.has-breadcrumb {
   border-bottom: 1px solid var(--border);
   contain: layout paint;
 }
-body.has-breadcrumb #breadcrumb {
+body.has-breadcrumb > #breadcrumb {
   display: flex;
 }
 /* Every segment is the same fixed-height flex box (highlighted or not, short
@@ -919,7 +919,7 @@ body.has-breadcrumb #breadcrumb {
   user-select: none;
 }
 
-#sticky-scroll {
+body > #sticky-scroll {
   position: fixed;
   top: var(--breadcrumb-height, 0px);
   z-index: 4;
@@ -936,7 +936,7 @@ body.has-breadcrumb #breadcrumb {
   border-bottom: 1px solid var(--border);
   contain: layout paint; /* isolate per-scroll row updates from the page layout */
 }
-body.has-sticky #sticky-scroll {
+body.has-sticky > #sticky-scroll {
   display: flex;
 }
 /* Fixed row height (22px, matches STICKY_ROW_HEIGHT_PX in webview.js) so the
@@ -1002,7 +1002,7 @@ body.has-sticky #sticky-scroll {
 
 /* Sibling picker: a floating card opened from a breadcrumb segment, above every
    other layer (TOC overlay included) so it is never clipped. */
-#breadcrumb-dropdown {
+body > #breadcrumb-dropdown {
   position: fixed;
   z-index: 8;
   display: none;
@@ -1021,7 +1021,7 @@ body.has-sticky #sticky-scroll {
   box-shadow: 0 4px 16px rgba(0, 0, 0, 0.35);
   font-size: 0.82em;
 }
-body.breadcrumb-dropdown-open #breadcrumb-dropdown {
+body.breadcrumb-dropdown-open > #breadcrumb-dropdown {
   display: flex;
 }
 .breadcrumb-option {
