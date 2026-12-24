@@ -1374,6 +1374,9 @@ function typedChange(e) {
     return waiting;
   }
   undecided = null;
+  // The editing features belong to Markdown, like the key bindings: numbered
+  // lines of a log, a script or a YAML file are not a list to keep in order.
+  if (e.document.languageId !== 'markdown') return null;
   if (propagating || e.reason) return null; // our own edit, or undo/redo
   if (e.contentChanges.some((c) => replacesAll(c, e.document))) return null;
   if (e.document.isDirty) return e;
