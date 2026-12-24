@@ -3,7 +3,7 @@
 ## 0.38.0
 
 - Requires VS Code 1.150 or later (was 1.100).
-- Updated the bundled renderer: markdown-it 15.2 and shiki 4.7. Directly below a
+- Updated the bundled renderer: markdown-it 15.2 and shiki 4.8. Directly below a
   link reference definition, an indented line or a list that does not start at 1
   is now a paragraph, as CommonMark has it.
 - Development: Node.js 26.15.1, pnpm 12.30.1 and every package at its newest
