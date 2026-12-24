@@ -27,6 +27,8 @@ export interface Sheet {
   readonly text: string;
   /** Declarations of the first rule whose selector list contains `selector`; throws for none. */
   ruleBody(selector: string): string;
+  /** Every selector of every rule, normalized, in cascade order. */
+  readonly selectors: readonly string[];
   /** Position of the first rule whose selector list contains `selector` (-1 for none). */
   ruleIndex(selector: string): number;
 }
@@ -61,6 +63,7 @@ export function sheet(...files: string[]): Sheet {
     rule.slice(0, rule.indexOf('{')).split(',').map(normSelector);
   return {
     text,
+    selectors: rules.flatMap(selectorsOf),
     ruleBody(selector) {
       const wanted = normSelector(selector);
       const rule = rules.find((r) => selectorsOf(r).includes(wanted));

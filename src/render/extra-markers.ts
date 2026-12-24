@@ -100,12 +100,14 @@ function itemAt(items: readonly ExtraItem[], k: number): ExtraItem {
 
 // Build ol/ul list tokens for a run of parsed custom-marker lines, nesting by
 // indentation. Items deeper than the run's base indent become a child list.
-function buildExtraListTokens(
+// Appended to `out` one by one: spreading a list as arguments overflows the
+// stack from some ten thousand items on.
+function pushExtraListTokens(
   state: StateCore,
   items: readonly ExtraItem[],
-): Token[] {
-  function build(lo: number, hi: number): Token[] {
-    const out: Token[] = [];
+  out: Token[],
+): void {
+  function build(lo: number, hi: number): void {
     const first = itemAt(items, lo);
     const base = first.indent;
     const ordered = isOrderedExtra(first.marker);
@@ -129,14 +131,32 @@ function buildExtraListTokens(
       out.push(inline);
       let c = k + 1;
       while (c < hi && itemAt(items, c).indent > base) c++;
-      if (c > k + 1) out.push(...build(k + 1, c));
+      if (c > k + 1) build(k + 1, c);
       out.push(new state.Token('list_item_close', 'li', -1));
       k = c;
     }
     out.push(new state.Token(`${type}_close`, tag, -1));
-    return out;
   }
-  return build(0, items.length);
+  build(0, items.length);
+}
+
+// The parsed lines of the paragraph that opens at tokens[i], or null unless
+// every line of it starts with a custom marker.
+function extraItems(
+  tokens: readonly Token[],
+  i: number,
+  srcLines: readonly string[],
+  matcher: RegExp,
+): ExtraItem[] | null {
+  const para = tokens[i];
+  if (para?.type !== 'paragraph_open' || !para.map) return null;
+  if (tokens[i + 1]?.type !== 'inline') return null;
+  const [start, end] = para.map;
+  const parsed = srcLines
+    .slice(start, end)
+    .map((l) => parseExtraLine(l, matcher));
+  if (!parsed.length || !parsed.every((p) => p !== null)) return null;
+  return parsed.map((p, k) => ({ ...p, line: start + k }));
 }
 
 /**
@@ -154,21 +174,18 @@ function extraMarkerListsPlugin(md: MarkdownIt): void {
     // continuation lines stripped - nesting needs the real columns).
     const srcLines = state.src.split('\n');
     const tokens = state.tokens;
+    const out: Token[] = [];
     for (let i = 0; i < tokens.length; i++) {
-      const para = tokens[i];
-      if (para?.type !== 'paragraph_open') continue;
-      const inline = tokens[i + 1];
-      if (inline?.type !== 'inline' || !para.map) continue;
-      const [start, end] = para.map;
-      const parsed = srcLines
-        .slice(start, end)
-        .map((l) => parseExtraLine(l, matcher));
-      if (!parsed.length || !parsed.every((p) => p !== null)) continue; // not an all-marker paragraph
-      const items = parsed.map((p, k) => ({ ...p, line: start + k }));
-      const newTokens = buildExtraListTokens(state, items);
-      tokens.splice(i, 3, ...newTokens);
-      i += newTokens.length - 1;
+      const items = extraItems(tokens, i, srcLines, matcher);
+      if (items) {
+        pushExtraListTokens(state, items, out);
+        i += 2; // the paragraph's inline and close tokens
+        continue;
+      }
+      const token = tokens[i];
+      if (token) out.push(token);
     }
+    state.tokens = out;
     return true;
   });
 }

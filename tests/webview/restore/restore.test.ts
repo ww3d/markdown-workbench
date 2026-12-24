@@ -7,7 +7,9 @@ import { type createDom, startWebview } from '../../helpers/webview-dom.ts';
 import { TEST_BUILD_ID } from '../../helpers/build-id.ts';
 import {
   byId,
+  fireClick,
   lineEls,
+  listCheckboxTarget,
   scroll,
   sendCfg,
 } from '../../helpers/webview-fixtures.ts';
@@ -34,6 +36,19 @@ test('a persisted stand of this build is shown before the first host render, and
   assert.strictEqual(ready.buildId, TEST_BUILD_ID);
   assert.strictEqual(ready.key, 'k1');
   assert.strictEqual(typeof ready.restoredInMs, 'number');
+});
+
+test('a click in a restored stand is older than any document version until the host confirms it', async () => {
+  const r = await startWebview({ savedState: STAND });
+  const clickVersion = () => {
+    fireClick(r, listCheckboxTarget(3, false));
+    const msg = r.state.posted.at(-1);
+    assert.ok(msg?.type === 'toggle');
+    return msg.version;
+  };
+  assert.strictEqual(clickVersion(), -1);
+  r.send({ type: 'version', version: 4 });
+  assert.strictEqual(clickVersion(), 4);
 });
 
 test('the restored stand goes through the render path: morphed into #content like a render', async () => {

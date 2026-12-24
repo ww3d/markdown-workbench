@@ -2,6 +2,7 @@
 // line (including continuation lines), sibling lookup/renumbering and the
 // marker-type propagation those siblings follow.
 import * as vscode from 'vscode';
+import { parseBlocks, verbatimLineMask } from '../clipboard-diff/blocks.ts';
 import {
   COMPOUND_TASK_RE,
   execListItem,
@@ -17,6 +18,8 @@ import type { ListItemMatch } from './list-markers.ts';
  */
 export interface TextLines {
   readonly lineCount: number;
+  /** Changes with every edit; without one nothing read from the text is cached. */
+  readonly version?: number;
   lineAt(line: number): { readonly text: string };
 }
 
@@ -93,6 +96,32 @@ function enclosingListItem(
   return null;
 }
 
+const verbatimCache = new WeakMap<
+  TextLines,
+  { version: number; mask: Uint8Array }
+>();
+
+/**
+ * Per line, whether it is a fence, HTML or front matter (1) - text to keep as it
+ * is even where it looks like a list. Not indented code: with custom markers a
+ * nested list looks the same. Parses the whole document, so it is asked only
+ * once a marker is about to change, and once per document version.
+ */
+function verbatimLines(document: TextLines): Uint8Array {
+  const { version, lineCount } = document;
+  const cached = verbatimCache.get(document);
+  if (cached && cached.version === version) return cached.mask;
+  const texts: string[] = [];
+  for (let l = 0; l < lineCount; l++) texts.push(document.lineAt(l).text);
+  const blocks = parseBlocks(texts.join('\n'));
+  const mask = verbatimLineMask(
+    blocks.filter((t) => t.type !== 'code_block'),
+    lineCount,
+  );
+  if (version !== undefined) verbatimCache.set(document, { version, mask });
+  return mask;
+}
+
 /**
  * Re-sequence the run of same-family siblings at exactly `indentLen`, starting
  * from `startBullet` and advancing per item (numbers and letters count up, the
@@ -129,6 +158,7 @@ function resequenceSiblingsBelow(
     if (m[1].length < indentLen) break;
     if (!sameFamily(m[2], cur)) break;
     if (m[2] !== cur) {
+      if (verbatimLines(document)[l]) break;
       builder.replace(
         new vscode.Range(l, indentLen, l, indentLen + m[2].length),
         cur,
@@ -241,6 +271,7 @@ function propagateMarkerType(
     if (sm[1].length < indentLen) break; // back to a shallower level
     cur = advanceMarker(cur);
     if (sm[2] !== cur) {
+      if (verbatimLines(document)[l]) break;
       builder.replace(
         new vscode.Range(l, indentLen, l, indentLen + sm[2].length),
         cur,
@@ -253,6 +284,7 @@ export {
   leadingWhitespace,
   contentColumn,
   enclosingListItem,
+  verbatimLines,
   resequenceSiblingsBelow,
   previousSiblingBullet,
   nestingDepth,

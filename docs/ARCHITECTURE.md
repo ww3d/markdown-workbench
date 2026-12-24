@@ -81,7 +81,8 @@ outside `src/webview/` is bundled into `dist/extension.cjs` by tsdown
   prefix, `workbenchIconPath`), `config.ts` (`configuredViewConfig`,
   `configuredRenderEnv`), `scroll-sync.ts` (`getVisibleLine` /
   `scrollEditorToLine` / capture / reveal), `toggles.ts` (`applyToggle` /
-  `applyCellToggle`), `html.ts` (`getWebviewHtml`) and `restore.ts` (`renderKey`,
+  `applyCellToggle`), `outdated.ts` (drops a toggle from a view that is behind the
+  document), `html.ts` (`getWebviewHtml`) and `restore.ts` (`renderKey`,
   `createRestoreGate` - the host half of the restored stand, § "Webview loading").
   `wire.ts` ties them together (`wireWebview`, the custom-editor provider
   `WorkbenchEditorProvider`; it hands `sortTable` messages to `src/tables/`).
@@ -205,7 +206,8 @@ to again and persisted as such", "a stand of another build is discarded: nothing
 without build id and key") The host compares both with its own build id and
 the key of its current render inputs (`renderKey` in `src/views/restore.ts`: render
 settings, theme kind, highlighter state, text): on a match it does not render and
-posts only `version`, otherwise it renders as before. [erfuellt]
+posts only `version`, otherwise it renders as before; until then a toggle clicked in
+the stand is dropped, since the file may have changed. [erfuellt]
 (tests/views/restore.test.ts: "restore hit: same build and key -> no render, the
 version goes out alone" and the four "restore miss: ..." tests) A stand that matches
 the highlighted render while the highlighter still loads is kept, at most
@@ -215,6 +217,10 @@ highlighter that never settles renders the waiting stand after the wait bound") 
 VS Code restart shows the stand without a host render. [erfuellt] (tests/integration/run.ts:
 "restart in a normal window, restart: the restored preview shows its stand with 0 host
 renders (P8)", on VS Code 1.150.0 and stable)
+
+HTML that would act on the view instead of being shown in it is taken out
+before the render (`disarmHtml`: a refresh, a form, the target of an image map,
+names that replace members of `document`). [erfuellt]
 
 ## Rendering pipeline
 
@@ -242,8 +248,9 @@ tests/clipboard-diff/blocks.test.ts)
 - **tableCheckboxPlugin** - `[ ]`/`[x]` inside `td` cells become
   `input.cell-task`. A table row is one source line that can hold several
   checkboxes, so each input carries the row line (from `tr_open.map`) plus
-  its occurrence index on that line. Code spans are skipped; `th` cells are
-  excluded by contract. See DECISIONS.md #10/#11. [erfuellt]
+  its occurrence index on that line, counted over every bracket written there.
+  Brackets in code, link targets, escapes and HTML stay as they are; `th`
+  cells are excluded by contract. See DECISIONS.md #10/#11. [erfuellt]
 - **headingAnchorsPlugin** - assigns slugged ids to headings, the basis for
   the in-document TOC and anchor navigation (DECISIONS.md #31). [erfuellt]
 - **injectLineNumbers** - every block token with a map gets `data-line`.
@@ -276,9 +283,8 @@ tests/clipboard-diff/blocks.test.ts)
   (uniform target state for multi-select). [erfuellt]
   (tests/views/toggle.test.ts; the single undo step: Overview)
 - **Table cells**: `applyCellToggle(document, line, idx, checked)` - flips
-  the nth bracket occurrence on the line. Code spans are blanked
-  index-preservingly before counting so render-side and source-side
-  occurrence indices stay aligned. [erfuellt]
+  the nth bracket occurrence on the line. The renderer already counted every
+  bracket of the line, so counting alone finds the place. [erfuellt]
 - Webview side: a table-cell checkbox click reads `hasAttribute('checked')`
   (the live `.checked` has already flipped when the click handler runs); a
   list click reads the `li`'s `data-checked`. A cell with exactly one checkbox
@@ -818,8 +824,8 @@ The table summarizes it.
 | host -> webview | `version`    | document `version`, instead of a `render` for a restored stand that is current                                                                                                                                          |
 | host -> webview | `scrollTo`   | fractional `line`                                                                                                                                                                                                       |
 | webview -> host | `ready`      | after a restore: `buildId`, `key` of the shown stand and `restoredInMs`; otherwise nothing                                                                                                                              |
-| webview -> host | `toggle`     | `lines[]`, `checked`                                                                                                                                                                                                    |
-| webview -> host | `toggleCell` | `line`, `idx`, `checked`                                                                                                                                                                                                |
+| webview -> host | `toggle`     | `lines[]`, `checked`, `version` (of the render clicked in; outdated toggles are dropped)                                                                                                                                |
+| webview -> host | `toggleCell` | `line`, `idx`, `checked`, `version`                                                                                                                                                                                     |
 | webview -> host | `scrolled`   | fractional `line`                                                                                                                                                                                                       |
 | webview -> host | `sortTable`  | table start `line`, `col`, `dir` (`asc`/`desc`), document `version`                                                                                                                                                     |
 

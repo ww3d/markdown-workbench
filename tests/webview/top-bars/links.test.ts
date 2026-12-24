@@ -95,12 +95,12 @@ test('every breadcrumb segment is the same fixed-height box (#44 review 8)', () 
   // geometry is the headless contract.)
   const css = sheet('top-bars/top-bars.css');
   assert.match(
-    css.ruleBody('#breadcrumb'),
+    css.ruleBody('body > #breadcrumb'),
     /height:\s*28px/,
     'the bar is a fixed height',
   );
   assert.doesNotMatch(
-    css.ruleBody('#breadcrumb'),
+    css.ruleBody('body > #breadcrumb'),
     /min-height/,
     'not a content-dependent min-height',
   );

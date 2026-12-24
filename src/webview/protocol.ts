@@ -29,7 +29,7 @@ export interface BarConfig {
 export interface RenderMessage {
   readonly type: 'render';
   readonly html: string;
-  /** Echoed back by `sortTable`, so a click on an outdated view is dropped. */
+  /** Echoed back by the toggles and `sortTable`, so a click on an outdated view is dropped. */
   readonly version?: number;
   /**
    * Hash of what the HTML was rendered from (text, render settings, theme kind,
@@ -96,6 +96,8 @@ export interface ToggleMessage {
   readonly type: 'toggle';
   readonly lines: readonly number[];
   readonly checked: boolean;
+  /** Document version of the render clicked in; the host drops an outdated toggle. */
+  readonly version: number | undefined;
 }
 
 /** Webview -> host: set the `idx`-th checkbox on the table row at `line` to `checked`. */
@@ -104,6 +106,8 @@ export interface ToggleCellMessage {
   readonly line: number;
   readonly idx: number;
   readonly checked: boolean;
+  /** As in {@link ToggleMessage}. */
+  readonly version: number | undefined;
 }
 
 /** Webview -> host: the preview scrolled; `line` is the fractional source line at its top. */

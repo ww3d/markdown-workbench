@@ -4,6 +4,7 @@
 import './tasks.css';
 import { vscodeApi } from '../host.ts';
 import { content } from '../page/content.ts';
+import { docVersion } from '../tables/sort.ts';
 
 /** Source line numbers of the selected tasks (the batch selection). */
 export const selection = new Set<number>();
@@ -11,6 +12,29 @@ let anchor: number | null = null; // last clicked task line (for shift-range)
 
 function tasks(): HTMLElement[] {
   return [...content.querySelectorAll<HTMLElement>('li.task')];
+}
+
+function taskLines(): number[] {
+  return tasks().map((li) => Number(li.dataset.line));
+}
+
+/**
+ * What the selection and the anchor stand for: the lines of all tasks and the
+ * text of the marked ones. '' while nothing is marked.
+ */
+export function markedTasks(): string {
+  if (!selection.size && anchor === null) return '';
+  const marked = tasks().filter((li) => {
+    const line = Number(li.dataset.line);
+    return line === anchor || selection.has(line);
+  });
+  return JSON.stringify([taskLines(), marked.map((li) => li.textContent)]);
+}
+
+/** Forget the batch selection and the anchor of a shift-range. */
+export function clearSelection(): void {
+  selection.clear();
+  anchor = null;
 }
 
 /** Reflect the batch selection on the task rows (`.selected`). */
@@ -59,6 +83,7 @@ export function postCellToggle(box: HTMLElement): void {
     line: Number(box.dataset.line),
     idx: Number(box.dataset.idx),
     checked: !box.hasAttribute('checked'),
+    version: docVersion,
   });
 }
 
@@ -71,7 +96,12 @@ export function toggleListTask(li: HTMLElement): void {
   anchor = line;
   const newState = li.dataset.checked !== 'true';
   const lines = selection.has(line) ? [...selection] : [line];
-  vscodeApi().postMessage({ type: 'toggle', lines, checked: newState });
+  vscodeApi().postMessage({
+    type: 'toggle',
+    lines,
+    checked: newState,
+    version: docVersion,
+  });
 }
 
 /**
@@ -84,7 +114,7 @@ export function batchSelectListTask(li: HTMLElement, e: MouseEvent): boolean {
   const line = Number(li.dataset.line);
   if (e.shiftKey && anchor !== null) {
     // Range select between anchor and clicked task (document order).
-    const lines = tasks().map((t) => Number(t.dataset.line));
+    const lines = taskLines();
     const a = lines.indexOf(anchor),
       b = lines.indexOf(line);
     if (a !== -1 && b !== -1) {

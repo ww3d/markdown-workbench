@@ -92,7 +92,7 @@ body.mw-no-text-select {
 :focus:not(:focus-visible) {
   outline: none;
 }
-#content {
+body > #content {
   max-width: var(--mc-max-width, 980px);
   margin: 0 auto;
 } /* configurable: markdownWorkbench.preview.maxWidth */

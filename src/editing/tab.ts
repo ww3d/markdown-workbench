@@ -15,6 +15,7 @@ import {
 import type { ListItemMatch } from './list-markers.ts';
 import {
   previousSiblingBullet,
+  verbatimLines,
   resequenceSiblingsBelow,
   nestingDepth,
   markerCycle,
@@ -30,13 +31,11 @@ import {
 
 /** Lines covered by the current selection (or just the cursor line). */
 function coveredLines(editor: vscode.TextEditor): number[] {
-  const lines: number[] = [];
+  const lines = new Set<number>();
   for (const sel of editor.selections) {
-    for (let l = sel.start.line; l <= sel.end.line; l++) {
-      if (!lines.includes(l)) lines.push(l);
-    }
+    for (let l = sel.start.line; l <= sel.end.line; l++) lines.add(l);
   }
-  return lines;
+  return [...lines];
 }
 
 /**
@@ -156,7 +155,7 @@ async function onTabKey() {
       num ||
       (custom && isCustomBullet(oldBullet) && markerFamily(oldBullet) !== null);
     const symbol = custom && SYMBOL_MARKERS.includes(oldBullet);
-    if (countable || symbol) {
+    if ((countable || symbol) && !verbatimLines(doc)[t.line]) {
       // The item moves one level deeper. A symbol keeps its bullet (symbols
       // repeat, no sequence); otherwise it joins the sequence already present
       // at the deeper level (adopting that level's family), and when that level
@@ -262,7 +261,7 @@ async function onShiftTabKey() {
     // empty - so a `1)` moved up under an `a)` list becomes `b)`. The level it
     // leaves closes its gap, the target level continues after it. Symbols only
     // reindent.
-    if (countable && !symbol) {
+    if (countable && !symbol && !verbatimLines(doc)[t.line]) {
       const newIndent = indent.length - remove;
       const prev = previousSiblingBullet(doc, t.line, newIndent);
       const newBullet =
