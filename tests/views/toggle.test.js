@@ -2,11 +2,11 @@
 // step) and table cell toggles (nth occurrence, as the renderer counts them).
 const { test } = require('node:test');
 const assert = require('node:assert');
-const { install, loadFresh, MockDocument } = require('./helpers/vscode-mock');
+const { install, loadFresh, MockDocument } = require('../helpers/vscode-mock');
 
 const vscode = install();
-const { _internal } = loadFresh('src/views.js');
-const { md } = loadFresh('src/render.js');
+const { _internal } = loadFresh('src/views/index.js');
+const { md } = loadFresh('src/render/index.js');
 const { applyToggle, applyCellToggle } = _internal;
 
 function freshDoc(text) {
