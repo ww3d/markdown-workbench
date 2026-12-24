@@ -31,6 +31,7 @@ import {
   repoRoot,
   resolvedLayout,
 } from './layout.ts';
+import { runDir } from './scratch.ts';
 import { buildKind, packageVersion } from './version.ts';
 
 /** The tasks, in the order `All` runs the ones it contains. */
@@ -685,6 +686,8 @@ if (
         console.log(cleanRun(layout));
         process.exit(0);
       }
+      // Every step inherits it: what the tools put into the temp folder stays in the repository too.
+      runDir();
       const file = journalFile(options, layout);
       if (file) {
         fs.mkdirSync(path.dirname(file), { recursive: true });

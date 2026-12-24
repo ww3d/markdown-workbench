@@ -48,7 +48,7 @@ export const relativeLayout = {
   log: 'artifacts/log',
   /** Downloaded tools the integration tests reuse between runs (the VS Code builds). */
   toolset: 'artifacts/toolset',
-  /** Scratch files a run may leave behind (bench pages). */
+  /** Scratch files: the folder of each test run (eng/scratch.ts) and the bench pages. */
   tmp: 'artifacts/tmp',
 } as const;
 

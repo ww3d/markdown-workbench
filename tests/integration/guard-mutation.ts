@@ -9,11 +9,11 @@
 // run.ts. Under Linux run it through `xvfb-run -a`.
 
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import type { SpawnSyncOptionsWithStringEncoding } from 'node:child_process';
 import { layoutPath, relativeLayout } from '../../eng/layout.ts';
+import { scratchDir } from '../../eng/scratch.ts';
 
 const root = path.resolve(import.meta.dirname, '..', '..');
 const SESSION = path.join('src', 'clipboard-diff', 'session.ts');
@@ -28,6 +28,8 @@ const SKIPPED = new Set([
   '.git',
   relativeLayout.dist,
   relativeLayout.artifacts,
+  // A moved artifacts root may lie in the repository; the copy goes there and cannot hold itself.
+  path.relative(root, layoutPath('artifacts')).split(path.sep)[0],
   ...LINKED,
 ]);
 
@@ -130,7 +132,7 @@ function run(
 }
 
 function main(): void {
-  const copy = fs.mkdtempSync(path.join(os.tmpdir(), 'mdwb-mutation-'));
+  const copy = scratchDir('mutation-');
   let ok = true;
   try {
     copyRepository(copy);

@@ -203,7 +203,7 @@ document carries one fenced block, and Shiki loads in the background after `acti
 the first value ends before the highlighter is there. Compare a change on both values -
 one alone hides a shift between them.
 Plain Node, no browser, in the topology of the bundle smoke (`dist/` copied to a
-fresh temp directory, `vscode` replaced by the test mock); every run is a fresh Node
+fresh directory, `vscode` replaced by the test mock); every run is a fresh Node
 process. Median of 21 runs.
 
 ```sh

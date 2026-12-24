@@ -6,7 +6,6 @@ import assert from 'node:assert';
 import { spawnSync } from 'node:child_process';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import zlib from 'node:zlib';
 import {
@@ -20,6 +19,7 @@ import {
   WEBVIEW_CSS_RAW_MAX,
   WEBVIEW_JS_RAW_MAX,
 } from '../../scripts/size-gate.ts';
+import { scratchDir } from '../../eng/scratch.ts';
 
 const gate = path.resolve(import.meta.dirname, '../../scripts/size-gate.ts');
 
@@ -29,7 +29,7 @@ after(() => {
 });
 
 function tempDir(): string {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mdwb-size-gate-'));
+  const dir = scratchDir('size-gate-');
   dirs.push(dir);
   return dir;
 }

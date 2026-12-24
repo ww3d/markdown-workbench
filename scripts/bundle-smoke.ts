@@ -12,18 +12,18 @@
 //    in the repo because node_modules sits next to dist/, and dies only
 //    in the installed vsix, which ships none.
 //
-// Against trap 2 the test runs the bundle from a fresh directory under
-// os.tmpdir(): Node's upward node_modules search finds nothing there, which
-// is exactly the installed topology. All bundled languages are rendered and
+// Against trap 2 the test runs the bundle from a directory of its own and refuses
+// every module the bundle loads from anywhere else, the repo's node_modules
+// included: exactly the installed topology. All bundled languages are rendered and
 // asserted, not a sample - the engine must carry every grammar we ship.
 // The script checks the behavior (colors are there), not bundler internals.
 // It also aligns a CJK/emoji table through the bundled command, so the table
 // width data (get-east-asian-width) must be inside the bundle too.
 
 import fs from 'node:fs';
-import { createRequire } from 'node:module';
-import os from 'node:os';
+import { createRequire, registerHooks } from 'node:module';
 import path from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { layoutPath } from '../eng/layout.ts';
 // Importing the mock also registers its module hooks: the bundle's
 // require('vscode') resolves to the installed mock, nothing else is redirected.
@@ -34,6 +34,7 @@ import {
   Selection,
   type VscodeMock,
 } from '../tests/helpers/vscode-mock.ts';
+import { scratchDir } from '../eng/scratch.ts';
 
 const POLL_MS = 250;
 const TIMEOUT_MS = 10000;
@@ -61,11 +62,24 @@ const LANG_SNIPPETS = [
   ['docker', 'FROM node:22'],
 ];
 
-// Isolate the bundle from the repo's node_modules: copy dist/ to a temp dir
-// outside the project so Node's upward search resolves nothing - the
-// installed-vsix topology. That is why this directory is not in eng/layout.ts.
-const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'mdwb-bundle-smoke-'));
+// The bundle alone in a directory: what it loads must lie there too. Node's upward
+// search would find the repo's node_modules, which no installed vsix has, so a
+// module resolved outside the directory fails like a missing one.
+const tmpDir = scratchDir('bundle-smoke-');
 fs.cpSync(layoutPath('dist'), tmpDir, { recursive: true });
+const bundleUrl = pathToFileURL(tmpDir + path.sep).href;
+registerHooks({
+  resolve(specifier, context, nextResolve) {
+    const resolved = nextResolve(specifier, context);
+    if (
+      context.parentURL?.startsWith(bundleUrl) &&
+      resolved.url.startsWith('file:') &&
+      !resolved.url.startsWith(bundleUrl)
+    )
+      throw new Error(`the bundle loads ${specifier} from ${resolved.url}`);
+    return resolved;
+  },
+});
 
 function done(code: number, msg: string, html?: string): never {
   if (code !== 0) {

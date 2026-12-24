@@ -2,9 +2,9 @@
 // Integration runner (docs/DECISIONS.md #48): runs tests/integration/suite in a
 // real VS Code through @vscode/test-electron, once against the minimum version
 // from engines.vscode and once against the current stable version. Every run
-// gets a fresh --user-data-dir under the OS temp directory, --disable-extensions
+// gets a fresh portable profile in the folder of the run, --disable-extensions
 // and a fresh copy of tests/integration/fixtures/workspace. A second launch on
-// the same user-data-dir plays the reloaded window. No Mocha: the suite brings
+// the same profile plays the reloaded window. No Mocha: the suite brings
 // its own small runner (suite/index.ts). Before the launch the suite and the
 // guard driver are bundled (tsdown.config.ts next to this file), so the
 // minimum VS Code loads them whatever module format the sources use.
@@ -41,6 +41,7 @@ import type { GuardResult } from './guard/scenario.ts';
 import type { RestoreResult } from './restore/scenario.ts';
 import { layoutPath } from '../../eng/layout.ts';
 import manifest from '../../package.json' with { type: 'json' };
+import { runDir, scratchDir } from '../../eng/scratch.ts';
 
 /** Where the downloaded VS Code builds are kept between runs (under the layout's toolset). */
 const VSCODE_CACHE = path.join(layoutPath('toolset'), 'vscode-test');
@@ -157,6 +158,46 @@ function assertPathFits(
   );
 }
 
+/** The longest path a Unix socket may have, without the closing zero byte (`sun_path`). */
+const SOCKET_MAX_PATH = process.platform === 'darwin' ? 103 : 107;
+
+/**
+ * Checks that the socket VS Code opens in a profile (`<major.minor>-main.sock`) has a path the system takes;
+ * throws with the length and the remedy, because VS Code itself just quits.
+ *
+ * @param userDataDir - The profile folder.
+ * @param platform - process.platform; Windows uses named pipes and always passes.
+ */
+function assertSocketFits(
+  userDataDir: string,
+  platform: string = process.platform,
+): void {
+  if (platform === 'win32') return;
+  const { length } = path.join(userDataDir, '1.150-main.sock');
+  if (length <= SOCKET_MAX_PATH) return;
+  throw new Error(
+    `VS Code's socket in ${userDataDir} has a path of ${length} characters (limit: ${SOCKET_MAX_PATH}), ` +
+      'and VS Code would quit at once. Check the repository out under a shorter path and run again.',
+  );
+}
+
+/**
+ * A new portable profile; returns its `user-data` folder. A portable VS Code keeps everything of its own next
+ * to that folder and, under Windows, stays out of the registry, where it otherwise registers itself for
+ * `vscode://` links at every start.
+ */
+function profileDir(): string {
+  const dir = path.join(scratchDir('p-'), 'user-data');
+  assertSocketFits(dir);
+  fs.mkdirSync(dir);
+  return dir;
+}
+
+/** The environment that makes VS Code use the portable profile around `userDataDir`. */
+function portable(userDataDir: string): { VSCODE_PORTABLE: string } {
+  return { VSCODE_PORTABLE: path.dirname(userDataDir) };
+}
+
 /** What `cleanup` removes with and warns through; injectable for tests. */
 interface CleanupDeps {
   rmSync?: (
@@ -209,10 +250,10 @@ async function runVersion(version: string): Promise<PhaseResult[]> {
     cachePath: vscodeCacheDir(),
   });
   assertPathFits(executable);
-  const userDataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'mdwb-it-user-'));
+  const userDataDir = profileDir();
   // Without an explicit --extensions-dir, runTests adds its default one inside the repo.
-  const extensionsDir = fs.mkdtempSync(path.join(os.tmpdir(), 'mdwb-it-ext-'));
-  const workspace = fs.mkdtempSync(path.join(os.tmpdir(), 'mdwb-it-ws-'));
+  const extensionsDir = scratchDir('ext-');
+  const workspace = scratchDir('ws-');
   fs.cpSync(
     path.join(import.meta.dirname, 'fixtures', 'workspace'),
     workspace,
@@ -220,15 +261,12 @@ async function runVersion(version: string): Promise<PhaseResult[]> {
       recursive: true,
     },
   );
-  const resultFile = path.join(
-    userDataDir,
-    '..',
-    `${path.basename(userDataDir)}-result.json`,
-  );
+  const resultFile = path.join(userDataDir, '..', 'result.json');
   const results: PhaseResult[] = [];
   try {
     for (const phase of ['main', 'reload']) {
       const env = {
+        ...portable(userDataDir),
         MDWB_PHASE: phase,
         MDWB_USER_DATA_DIR: userDataDir,
         MDWB_WORKSPACE: workspace,
@@ -265,7 +303,7 @@ async function runVersion(version: string): Promise<PhaseResult[]> {
       if (failed && phase === 'main') break;
     }
   } finally {
-    cleanup(userDataDir);
+    cleanup(path.dirname(userDataDir));
     cleanup(extensionsDir);
     cleanup(workspace);
   }
@@ -342,7 +380,6 @@ interface WindowProfile {
 async function windowProfile(
   version: string,
   vsixes: string[],
-  prefix: string,
 ): Promise<WindowProfile> {
   const executable = await downloadAndUnzipVSCode({
     version,
@@ -352,16 +389,13 @@ async function windowProfile(
   const [cli] = resolveCliArgsFromVSCodeExecutablePath(executable);
   if (cli === undefined)
     throw new Error(`no VS Code CLI found for ${executable}`);
-  const userDataDir = fs.mkdtempSync(path.join(os.tmpdir(), `${prefix}-user-`));
+  const userDataDir = profileDir();
   const profile: WindowProfile = {
     executable,
     userDataDir,
-    extensionsDir: fs.mkdtempSync(path.join(os.tmpdir(), `${prefix}-ext-`)),
-    workspace: fs.mkdtempSync(path.join(os.tmpdir(), `${prefix}-ws-`)),
-    resultFile: path.join(
-      os.tmpdir(),
-      `${path.basename(userDataDir)}-result.json`,
-    ),
+    extensionsDir: scratchDir('ext-'),
+    workspace: scratchDir('ws-'),
+    resultFile: path.join(userDataDir, '..', 'result.json'),
   };
   try {
     fs.cpSync(
@@ -380,7 +414,11 @@ async function windowProfile(
           '--user-data-dir',
           userDataDir,
         ],
-        { encoding: 'utf8', shell: process.platform === 'win32' },
+        {
+          encoding: 'utf8',
+          env: { ...process.env, ...portable(userDataDir) },
+          shell: process.platform === 'win32',
+        },
       );
       if (r.status !== 0)
         throw new Error(`installing ${vsix} failed:\n${r.stdout}\n${r.stderr}`);
@@ -393,7 +431,8 @@ async function windowProfile(
 }
 
 function removeProfile(p: WindowProfile): void {
-  for (const d of [p.userDataDir, p.extensionsDir, p.workspace]) cleanup(d);
+  for (const d of [path.dirname(p.userDataDir), p.extensionsDir, p.workspace])
+    cleanup(d);
 }
 
 // Starts VS Code on the profile with the driver's inputs and returns what the
@@ -418,6 +457,7 @@ async function launchDriver(
     ],
     {
       ...env,
+      ...portable(p.userDataDir),
       MDWB_USER_DATA_DIR: p.userDataDir,
       MDWB_WORKSPACE: p.workspace,
       MDWB_RESULT_FILE: p.resultFile,
@@ -436,7 +476,7 @@ async function runWindowGuard(
   version: string,
   vsixes: string[],
 ): Promise<PhaseResult[]> {
-  const p = await windowProfile(version, vsixes, 'mdwb-guard');
+  const p = await windowProfile(version, vsixes);
   const results: PhaseResult[] = [];
   try {
     for (const phase of ['main', 'reload']) {
@@ -488,7 +528,7 @@ async function runWindowRestore(
   version: string,
   vsixes: string[],
 ): Promise<PhaseResult[]> {
-  const p = await windowProfile(version, vsixes, 'mdwb-restore');
+  const p = await windowProfile(version, vsixes);
   const results: PhaseResult[] = [];
   try {
     for (const phase of ['main', 'restart']) {
@@ -526,7 +566,25 @@ async function runWindowRestore(
   return results;
 }
 
+/**
+ * Keeps what VS Code and Chromium write besides the profile inside the folder of the run: some of it goes to
+ * the home folder (`~/.copilot`, `~/.pki`, `~/.cache`) even with a portable profile. Git stops its search for a repository there
+ * too, since the workspace copies lie inside this one.
+ */
+function isolate(env: NodeJS.ProcessEnv = process.env): void {
+  // The display's key lies in the real home folder unless the variable names it.
+  if (process.platform === 'linux' && env.DISPLAY)
+    env.XAUTHORITY ??= path.join(os.homedir(), '.Xauthority');
+  const home = scratchDir('home-');
+  env.HOME = home;
+  env.USERPROFILE = home;
+  for (const name of ['XDG_CONFIG_HOME', 'XDG_CACHE_HOME', 'XDG_DATA_HOME'])
+    delete env[name];
+  env.GIT_CEILING_DIRECTORIES = runDir();
+}
+
 async function main() {
+  isolate();
   const versions = process.env.MDWB_VERSIONS
     ? process.env.MDWB_VERSIONS.split(',')
     : [minimumVersion(), 'stable'];
@@ -537,8 +595,7 @@ async function main() {
   const restore = !only || only === 'window-restore';
   assertSuitesListed();
   await buildBundles();
-  fs.mkdirSync(layoutPath('tmp'), { recursive: true });
-  const vsixDir = fs.mkdtempSync(path.join(layoutPath('tmp'), 'vsix-'));
+  const vsixDir = scratchDir('vsix-');
   try {
     const vsixes = guard || restore ? packageVsix(vsixDir) : [];
     for (const v of versions) {
@@ -581,4 +638,10 @@ if (import.meta.main) {
   });
 }
 
-export { assertPathFits, cleanup, WINDOWS_MAX_PATH };
+export {
+  assertPathFits,
+  assertSocketFits,
+  cleanup,
+  SOCKET_MAX_PATH,
+  WINDOWS_MAX_PATH,
+};

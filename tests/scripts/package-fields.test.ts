@@ -4,13 +4,13 @@ import { after, test } from 'node:test';
 import assert from 'node:assert';
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import {
   missingPackageFields,
   type PackageManifest,
 } from '../../scripts/package-fields.ts';
 import pkg from '../../package.json' with { type: 'json' };
+import { scratchDir } from '../../eng/scratch.ts';
 
 const script = path.resolve(
   import.meta.dirname,
@@ -31,7 +31,7 @@ after(() => {
 
 /** A repository root fixture: the manifest, and a LICENSE file when asked for. */
 function fixture(manifest: unknown, withLicense: boolean): string {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mdwb-package-fields-'));
+  const dir = scratchDir('package-fields-');
   dirs.push(dir);
   fs.writeFileSync(path.join(dir, 'package.json'), JSON.stringify(manifest));
   if (withLicense) fs.writeFileSync(path.join(dir, 'LICENSE'), 'MIT\n');

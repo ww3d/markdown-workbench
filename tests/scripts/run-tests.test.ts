@@ -5,10 +5,10 @@ import { after, test } from 'node:test';
 import assert from 'node:assert';
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { exitCode, testArgs } from '../../scripts/run-tests.ts';
+import { scratchDir } from '../../eng/scratch.ts';
 
 const launcher = path.resolve(
   import.meta.dirname,
@@ -44,7 +44,7 @@ test('exitCode passes the exit code on and turns a signal into 1', () => {
 
 /** Runs the launcher with `os.availableParallelism()` stubbed to `cores` over `files` fixtures. */
 function launch(cores: number, files: number, failing = false) {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mdwb-run-tests-'));
+  const dir = scratchDir('run-tests-');
   dirs.push(dir);
   const body = `
     import { test } from 'node:test';

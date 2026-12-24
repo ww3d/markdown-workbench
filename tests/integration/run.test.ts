@@ -5,14 +5,16 @@ import test from 'node:test';
 import type { TestContext } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import {
   assertPathFits,
+  assertSocketFits,
+  SOCKET_MAX_PATH,
   cleanup,
   vscodeCacheDir,
   WINDOWS_MAX_PATH,
 } from './run.ts';
+import { scratchDir } from '../../eng/scratch.ts';
 
 // The two layouts: 1.100.0 flat with electron-sandbox, 1.139.1 in a commit
 // folder with electron-browser.
@@ -21,15 +23,15 @@ const LAYOUTS: Record<string, { commit: boolean; host: string }> = {
   '1.139.1': { commit: true, host: 'electron-browser' },
 };
 
-// An unpacked VS Code under os.tmpdir() whose workbench.html path is `length`
+// An unpacked VS Code whose workbench.html path is `length`
 // characters long, in the layout of `version`; without `length` the shortest
-// the temp folder allows (Windows temp paths alone run past 30 characters).
+// the scratch folder allows.
 // Returns the executable path.
 function install(t: TestContext, length?: number, version = '1.139.1'): string {
   const layout = LAYOUTS[version];
   if (!layout) throw new Error(`no layout for ${version}`);
   const { commit, host } = layout;
-  const base = fs.mkdtempSync(path.join(os.tmpdir(), 'mdwb-run-test-'));
+  const base = scratchDir('run-test-');
   t.after(() => fs.rmSync(base, { recursive: true, force: true }));
   const inner = [
     ...(commit ? ['04c0d99f4f'] : []),
@@ -92,8 +94,19 @@ for (const version of Object.keys(LAYOUTS)) {
   });
 }
 
+test('a profile whose socket path is one character too long stops the run, one that just fits passes', () => {
+  const room = SOCKET_MAX_PATH - '/1.150-main.sock'.length;
+  const profile = (length: number) => `/${'x'.repeat(length - 1)}`;
+  assert.doesNotThrow(() => assertSocketFits(profile(room), 'linux'));
+  assert.throws(
+    () => assertSocketFits(profile(room + 1), 'linux'),
+    /shorter path/,
+  );
+  assert.doesNotThrow(() => assertSocketFits(profile(room + 1), 'win32'));
+});
+
 test('an install without a workbench.html is reported, not passed silently', (t) => {
-  const base = fs.mkdtempSync(path.join(os.tmpdir(), 'mdwb-run-test-'));
+  const base = scratchDir('run-test-');
   t.after(() => fs.rmSync(base, { recursive: true, force: true }));
   const warnings: string[] = [];
   assertPathFits(path.join(base, 'Code.exe'), 'win32', (m) => warnings.push(m));
@@ -102,7 +115,7 @@ test('an install without a workbench.html is reported, not passed silently', (t)
 });
 
 test('cleanup removes an existing directory', () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mdwb-run-test-'));
+  const dir = scratchDir('run-test-');
   fs.writeFileSync(path.join(dir, 'f.txt'), 'x');
   cleanup(dir);
   assert.equal(fs.existsSync(dir), false);
@@ -124,7 +137,7 @@ test('cleanup turns an EPERM into a warning with path and code', () => {
 });
 
 test('the VS Code cache folder is created with its missing parents', (t) => {
-  const base = fs.mkdtempSync(path.join(os.tmpdir(), 'mdwb-run-cache-'));
+  const base = scratchDir('run-cache-');
   t.after(() => fs.rmSync(base, { recursive: true, force: true }));
   const dir = path.join(base, 'artifacts', 'toolset', 'vscode-test');
   assert.equal(vscodeCacheDir(dir), dir);

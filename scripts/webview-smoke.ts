@@ -6,23 +6,22 @@
 // dropped module, a broken IIFE, a missing morphdom, a stylesheet the browser cannot
 // parse.
 //
-// The bundle is copied to a fresh directory under os.tmpdir() and read from there,
-// like the bundle smoke: nothing of the repository is on its lookup path (the IIFE
-// must not need one). The page skeleton comes from getWebviewHtml itself, so the
+// The bundle is copied to a directory of its own and read from there, like the bundle
+// smoke; the IIFE looks nothing up. The page skeleton comes from getWebviewHtml itself, so the
 // element ids the script expects are the ones the host writes; its <script>/<link>
 // tags are not fetched, the bundle is evaluated in the window instead (no new
 // Function) and the stylesheet goes in as a <style>.
 
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import { Window } from 'happy-dom';
 import { layoutPath } from '../eng/layout.ts';
 import { install, loadFresh } from '../tests/helpers/vscode-mock.ts';
 import type { WebviewState, WebviewToHost } from '../src/webview/protocol.ts';
 import manifest from '../package.json' with { type: 'json' };
+import { scratchDir } from '../eng/scratch.ts';
 
-const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'mdwb-webview-smoke-'));
+const tmpDir = scratchDir('webview-smoke-');
 for (const file of ['webview.js', 'webview.css'])
   fs.copyFileSync(path.join(layoutPath('dist'), file), path.join(tmpDir, file));
 

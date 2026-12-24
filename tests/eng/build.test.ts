@@ -4,7 +4,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert';
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import pkg from '../../package.json' with { type: 'json' };
 import {
@@ -41,6 +40,7 @@ import {
   repoRoot,
   resolvedLayout,
 } from '../../eng/layout.ts';
+import { scratchDir } from '../../eng/scratch.ts';
 
 const layout = resolvedLayout({});
 const opts = (over: Partial<Options> = {}): Options => ({
@@ -225,7 +225,7 @@ test('an epoch that is not digits, or no git history, stops the run - no wall cl
 });
 
 test('a missing git gets its own message; with git, the commit time of HEAD is read', () => {
-  const empty = fs.mkdtempSync(path.join(os.tmpdir(), 'mw-nogit-'));
+  const empty = scratchDir('nogit-');
   try {
     assert.throws(
       () => gitCommitTime({ PATH: empty, Path: empty }),
@@ -610,7 +610,7 @@ test('the unit run gets the compile cache of the layout as a variable, which win
 test('--clean is a switch of its own and runs no task; cleanRun says what it deleted', () => {
   assert.strictEqual(parseOptions(['--clean'], {}).clean, true);
   assert.strictEqual(parseOptions([], {}).clean, false);
-  const base = fs.mkdtempSync(path.join(os.tmpdir(), 'mw-cleanrun-'));
+  const base = scratchDir('cleanrun-');
   try {
     const root = path.join(base, 'repo');
     const out = path.join(base, 'out');
@@ -766,7 +766,7 @@ test('the plan derives the package version from package.json and the kind of bui
 });
 
 test('the packages folder is created before vsce writes into it, in the moved root too', () => {
-  const base = fs.mkdtempSync(path.join(os.tmpdir(), 'mw-packages-'));
+  const base = scratchDir('packages-');
   try {
     const moved = { ...layout, packages: path.join(base, 'a', 'packages') };
     const steps = packageSteps(moved, {}, v, git);
