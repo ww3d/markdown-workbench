@@ -6,7 +6,7 @@
 # instead, and only this process's PATH learns about it (no machine-wide change). Modeled on
 # ww3d/atlas eng/common/tools.ps1 (.dotnet next to the repo root).
 #
-# Dot-sourced by build.ps1; the functions are importable on their own (tests/eng/bootstrap.test.ts).
+# Dot-sourced by build.ps1; the functions are importable on their own (tests/realtime/bootstrap.test.ts).
 #   MARKDOWN_WORKBENCH_NODE_DIST_URL  replaces https://nodejs.org/dist (a mirror, or the tests' server)
 
 $ErrorActionPreference = 'Stop'

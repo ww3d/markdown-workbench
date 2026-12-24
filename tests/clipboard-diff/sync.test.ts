@@ -11,6 +11,7 @@ import {
   pageDoc,
   setText,
   setup,
+  tick,
 } from '../helpers/clipboard-diff-setup.ts';
 import { nth } from '../helpers/nth.ts';
 
@@ -89,7 +90,7 @@ async function unfocusedSave(
   const edit = new vscode.WorkspaceEdit();
   edit.insert(page.uri, new vscode.Position(1, 3), '!');
   await vscode.workspace.applyEdit(edit);
-  for (let i = 0; i < 10; i++) await new Promise((r) => setTimeout(r, 0));
+  await tick();
   const warnings = vscode._warnings.filter((w) =>
     /could not sync/.test(String(w.message)),
   );
@@ -153,7 +154,7 @@ test('two file edits above an anchored section, the second before the first is m
   };
   // No await in between: the second event arrives before the first sync ran.
   await Promise.all([insert(1, 'X'), insert(2, 'Y')]);
-  for (let i = 0; i < 10; i++) await new Promise((r) => setTimeout(r, 0));
+  await tick();
   assert.strictEqual(file.getText(), '# A\n\naXY\n\n## B\n\nb\n');
   assert.strictEqual(cand.getText(), '# A\n\naXY\n\n## B\n\nB2\n');
   assert.ok(!session.aroundDetached, 'still mirroring');

@@ -306,40 +306,57 @@ export interface Webview {
 }
 
 const WEBVIEW_URL = new URL('../../src/webview/', import.meta.url).href;
-const realSetTimeout = globalThis.setTimeout;
-const realClearTimeout = globalThis.clearTimeout;
-// Timers started since the last startWebview. A webview's modules are globals-bound, so a
-// timer of an earlier instance (trailing scroll post, TOC animation, idle fallback) would
-// otherwise fire against the next test's mock; startWebview cancels them first.
-const pendingTimers = new Set<ReturnType<typeof setTimeout>>();
-let timersWrapped = false;
+// Timers started since the last startWebview, with what they run and how to cancel them. A webview's
+// modules are globals-bound, so a timer of an earlier instance (trailing scroll post, TOC animation, idle
+// fallback) would otherwise fire against the next test's mock; startWebview cancels them first.
+interface PendingTimer {
+  readonly ms: number;
+  run(): void;
+  cancel(): void;
+}
+const pendingTimers = new Map<unknown, PendingTimer>();
+const trackers = new WeakSet<object>();
 
+// Wraps whatever clock is in place, the real one or the mocked one of node:test.
 function trackTimers(): void {
-  if (timersWrapped) return;
-  timersWrapped = true;
+  if (trackers.has(globalThis.setTimeout)) return;
+  const { setTimeout: start, clearTimeout: stop } = globalThis;
+  const tracked = (
+    fn: (...a: unknown[]) => void,
+    ms = 0,
+    ...args: unknown[]
+  ) => {
+    const run = () => {
+      pendingTimers.delete(handle);
+      fn(...args);
+    };
+    const handle = start(run, ms);
+    pendingTimers.set(handle, { ms, run, cancel: () => stop(handle) });
+    return handle;
+  };
+  trackers.add(tracked);
   Object.assign(globalThis, {
-    setTimeout: (
-      fn: (...a: unknown[]) => void,
-      ms?: number,
-      ...args: unknown[]
-    ) => {
-      const handle = realSetTimeout(() => {
-        pendingTimers.delete(handle);
-        fn(...args);
-      }, ms);
-      pendingTimers.add(handle);
-      return handle;
-    },
+    setTimeout: tracked,
     clearTimeout: (handle: ReturnType<typeof setTimeout> | undefined) => {
-      if (handle !== undefined) pendingTimers.delete(handle);
-      realClearTimeout(handle);
+      pendingTimers.delete(handle);
+      stop(handle);
     },
   });
 }
 
 function cancelPendingTimers(): void {
-  for (const handle of pendingTimers) realClearTimeout(handle);
+  for (const timer of pendingTimers.values()) timer.cancel();
   pendingTimers.clear();
+}
+
+/** Runs the webview's zero-delay timers now, in their order, the ones they start included. */
+export function runZeroTimers(): void {
+  for (;;) {
+    const next = [...pendingTimers.values()].find((timer) => timer.ms <= 0);
+    if (!next) return;
+    next.cancel();
+    next.run();
+  }
 }
 
 // The last webview's timers (the state write once quiet, a TOC animation) would keep the test

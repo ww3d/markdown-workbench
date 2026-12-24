@@ -1,5 +1,8 @@
 // Shared fixture for the clipboard-diff binding tests: a fresh mock, the
 // feature registered, one open Markdown file as the active editor.
+import assert from 'node:assert';
+import { mock } from 'node:test';
+import { settled } from './clock.ts';
 import {
   install,
   loadFresh,
@@ -14,6 +17,34 @@ import {
 import type { ClipboardDiffSession } from '../../src/clipboard-diff/session.ts';
 
 const SCHEME = 'markdown-workbench-clipboard';
+
+/** Where the mocked clock starts: any fixed time, 2026-01-01 in UTC. */
+const CLOCK_START = Date.UTC(2026, 0, 1);
+
+/** Lets everything queued run to its end, the zero-delay timers on the mocked clock included. */
+async function tick(): Promise<void> {
+  await settled();
+  mock.timers.tick(1);
+  await settled();
+}
+
+/**
+ * Awaits a command and moves the mocked clock only while it waits for a timer, 20 ms (the poll interval
+ * of the swap check) per turn: the check gives up after its full wait without the test waiting for it.
+ */
+async function onClock<T>(pending: T | Promise<T>): Promise<T> {
+  let done = false;
+  const result = Promise.resolve(pending).finally(() => {
+    done = true;
+  });
+  // Far past the check's wait; a command that never ends fails the test instead of hanging.
+  for (let step = 0; ; step++) {
+    await settled();
+    if (done) return result;
+    assert.ok(step < 500, 'still pending after 10 s on the mocked clock');
+    mock.timers.tick(20);
+  }
+}
 
 /** Where the fixture opens its file and which selections the editor gets. */
 interface SetupOptions {
@@ -60,11 +91,14 @@ async function opened(
  * /ws/notes.md (or `path`). Returns { vscode, cd, file, editor, run, tick }:
  * `run(id, ...args)` invokes a registered command, `tick()` lets the deferred
  * tab-lifecycle check run, `focusFile()` activates the file's own tab again.
+ * Timers and dates run on a mocked clock; `run` and `tick` move it.
  */
 async function setup(
   text: string,
   { path = '/ws/notes.md', scheme = 'file', selections }: SetupOptions = {},
 ) {
+  mock.timers.reset();
+  mock.timers.enable({ apis: ['setTimeout', 'Date'], now: CLOCK_START });
   const vscode = install();
   const cd = await loadFresh<ClipboardDiffModule>(
     'src/clipboard-diff/index.ts',
@@ -89,14 +123,13 @@ async function setup(
   async function run(id: string, ...args: unknown[]): Promise<unknown> {
     const command = vscode._commands?.[id];
     if (!command) throw new TypeError(`command ${id} is not registered`);
-    const result = await command(...args);
+    const result = await onClock(command(...args));
     if (id.startsWith('markdownWorkbench.compareWith'))
       return isSession(result) ? result : undefined;
     return result;
   }
   // Makes the file's plain editor tab active again (a diff tab took focus).
   const focusFile = () => vscode._openTab(new TabInputText(file.uri));
-  const tick = () => new Promise((r) => setTimeout(r, 5));
   return { vscode, cd, context, file, editor, run, tick, focusFile };
 }
 
@@ -305,6 +338,7 @@ export {
   quickPickItems,
   setText,
   setup,
+  tick,
   warningOptions,
   SCHEME,
 };

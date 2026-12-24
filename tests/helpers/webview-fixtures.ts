@@ -13,7 +13,8 @@ import type {
   MockListener,
   Webview,
 } from './webview-dom.ts';
-import { startWebview } from './webview-dom.ts';
+import { settled } from './clock.ts';
+import { runZeroTimers, startWebview } from './webview-dom.ts';
 
 /** Minimap config with the test defaults (slider always shown), overridable. */
 export const MM = (over?: MinimapConfig): MinimapConfig =>
@@ -546,10 +547,9 @@ export function renderFoldDom(r: Webview): ReturnType<typeof foldDom> {
   return dom;
 }
 
-// Outlasts both idle slots after a toggle: fold re-measure, then minimap mirror (runWhenIdle, DECISIONS.md #47).
-// Each slot is a zero-delay timer the one before queues; timers of one delay run in the order they
-// were queued, so three zero-delay turns in a row come after both, however late the timers fire.
+// Runs both idle slots after a toggle: fold re-measure, then minimap mirror (runWhenIdle, DECISIONS.md #47).
+// Each slot is a zero-delay timer the one before queues.
 export async function settleFold(): Promise<void> {
-  for (let turn = 0; turn < 3; turn++)
-    await new Promise((resolve) => setTimeout(resolve, 0));
+  runZeroTimers();
+  await settled();
 }

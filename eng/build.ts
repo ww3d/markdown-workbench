@@ -8,8 +8,9 @@
 // Tasks (several run in the order given, a Restore always first; none means All):
 //   Restore     - pnpm install --frozen-lockfile
 //   Check       - format check (Biome + Prettier), lint (Biome), typecheck (tsc -b), the type scope tests
-//   Test        - the unit tests (node:test; tests/package/ and tests/probes/ run in Package and Check)
-//   Coverage    - the unit tests under c8 with the coverage gate
+//   Test        - the unit tests (node:test; tests/package/, tests/probes/ and tests/realtime/ run in Package, Check and
+//                 Coverage)
+//   Coverage    - the unit tests under c8 with the coverage gate, then the tests that need real time
 //   Build       - bundle the extension host and the webview (tsdown) into dist/, smoke both, size gate
 //   Package     - mandatory package fields + Build + the package tests against the built dist/ + the .vsix
 //   Integration - Build + the integration tests in a real VS Code (under Linux through xvfb-run -a)
@@ -85,7 +86,7 @@ export const unitTestArgs: readonly string[] = [
   '--import',
   './tests/helpers/setup.ts',
   'tests/*.test.ts',
-  'tests/!(package|probes)/**/*.test.ts',
+  'tests/!(package|probes|realtime)/**/*.test.ts',
 ];
 
 const pnpm = (...args: string[]): readonly string[] => ['pnpm', ...args];
@@ -220,7 +221,7 @@ function compileCacheEnv(layout: Layout): Record<string, string> {
   return { NODE_COMPILE_CACHE: layout.compileCache };
 }
 
-/** The unit run under c8 with the coverage gate. */
+/** The unit run under c8 with the coverage gate, then the tests that need real time. */
 export function coverageSteps(layout: Layout): readonly Step[] {
   return [
     {
@@ -246,6 +247,19 @@ export function coverageSteps(layout: Layout): readonly Step[] {
         '--functions',
         '78',
         ...node(...unitTestArgs),
+      ),
+      env: compileCacheEnv(layout),
+    },
+    // Bounds on CPU time, retries that sleep and processes that wait for each other: alone, one file at a
+    // time, so nothing else on the machine's cores decides them.
+    {
+      name: 'Real-time tests (tests/realtime)',
+      command: node(
+        '--test',
+        '--test-concurrency=1',
+        '--import',
+        './tests/helpers/setup.ts',
+        'tests/realtime/**/*.test.ts',
       ),
       env: compileCacheEnv(layout),
     },

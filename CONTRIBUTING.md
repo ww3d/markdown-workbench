@@ -53,7 +53,7 @@ node eng/build.ts --task Restore     # tools + pnpm install --frozen-lockfile
 node eng/build.ts --task Check       # format check (Biome + Prettier) + lint (Biome) + typecheck (tsc -b)
                                      # + type scope tests (pnpm run test:probes)
 node eng/build.ts --task Test        # node:test unit suites (no build needed)
-node eng/build.ts --task Coverage    # tests under c8 with the coverage gate
+node eng/build.ts --task Coverage    # tests under c8 with the coverage gate, then the real-time tests
 node eng/build.ts --task Build       # tsdown bundles to dist/ + bundle smoke + webview smoke + size gate
 node eng/build.ts --task Package     # version check + package fields + Build + package tests on dist/ + vsce package
 node eng/build.ts --task Integration # Build + integration tests in a real VS Code
@@ -65,7 +65,7 @@ Switches: `--no-restore` (fail fast on a missing or stale `node_modules`), `--ci
 `--clean` and `--help`. Through the wrappers the same tasks read
 `eng\common\build.ps1 -Task Check` or `eng/common/build.sh --task Check`.
 
-`pnpm run format`, `pnpm run lint`, `pnpm run typecheck`, `pnpm run test:probes`, `pnpm test`,
+`pnpm run format`, `pnpm run lint`, `pnpm run typecheck`, `pnpm run test:probes`, `pnpm test`, `pnpm run test:realtime`,
 `pnpm run coverage`, `pnpm run build`, `pnpm run bundle-smoke`,
 `pnpm run webview-smoke`, `pnpm run size-gate`, `pnpm run test:package`,
 `pnpm run package` and `pnpm run test:integration` map to the same steps once Node and pnpm are
@@ -135,13 +135,13 @@ Build scripts of dependencies run only where `pnpm-workspace.yaml` allows them
 
 ## Testing
 
-Tests live in `tests/**/*.test.ts` (node:test) in two layers.
+Tests live in `tests/**/*.test.ts` (node:test) in layers.
 
-The unit layer (everything except `tests/package/` and `tests/probes/`) runs straight
+The unit layer (everything except `tests/package/`, `tests/probes/` and `tests/realtime/`) runs straight
 from the TypeScript sources through Node's type stripping, no build first:
 
 ```sh
-node --env-file=tests/helpers/compile-cache.env scripts/run-tests.ts --import ./tests/helpers/setup.ts "tests/*.test.ts" "tests/!(package|probes)/**/*.test.ts"   # = pnpm test
+node --env-file=tests/helpers/compile-cache.env scripts/run-tests.ts --import ./tests/helpers/setup.ts "tests/*.test.ts" "tests/!(package|probes|realtime)/**/*.test.ts"   # = pnpm test
 ```
 
 `scripts/run-tests.ts` starts `node --test` with one test process per core
@@ -154,11 +154,17 @@ building it. Run it with `pnpm run test:package` after a build;
 and outside the coverage gate. The type scope tests (`tests/probes/`, `pnpm run test:probes`)
 are outside it too and run in `node eng/build.ts --task Check` after the typecheck.
 
+No unit test waits for real time: timers and dates run on the mocked clock of node:test, which
+the test moves itself, and `settled()` in `tests/helpers/clock.ts` waits for what is already
+queued. A test that has to measure time, sleeps or waits for other processes goes to
+`tests/realtime/` (`pnpm run test:realtime`): one file at a time, after the unit run in
+`node eng/build.ts --task Coverage`.
+
 A folder of product code under `src/` has its tests in the same-named folder
 under `tests/` (e.g. `src/clipboard-diff/` -> `tests/clipboard-diff/`,
-`src/webview/minimap/` -> `tests/webview/minimap/`). Four folders have no counterpart in
+`src/webview/minimap/` -> `tests/webview/minimap/`). Five folders have no counterpart in
 `src/` because they serve every subject: `tests/helpers/` (test infrastructure) and the
-layers `tests/integration/`, `tests/package/` and `tests/probes/`. The helpers, all under
+layers `tests/integration/`, `tests/package/`, `tests/probes/` and `tests/realtime/`. The helpers, all under
 `tests/helpers/`:
 
 - `tests/helpers/setup.ts` - preloaded by `--import` into every test process:

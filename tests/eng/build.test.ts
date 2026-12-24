@@ -133,8 +133,15 @@ test('the unit run starts its test processes through the launcher, not with a fi
   assert.ok(!unitTestArgs.some((a) => a.includes('test-concurrency')));
 });
 
-test('the unit run leaves out the package layer and the type scope tests', () => {
-  assert.ok(unitTestArgs.includes('tests/!(package|probes)/**/*.test.ts'));
+test('the unit run leaves out the package layer, the type scope tests and the real-time tests', () => {
+  assert.ok(
+    unitTestArgs.includes('tests/!(package|probes|realtime)/**/*.test.ts'),
+  );
+  // One file at a time, and in the gate right after the unit run.
+  assert.match(pkg.scripts['test:realtime'], /--test-concurrency=1 /);
+  assert.deepStrictEqual(lines(coverageSteps(layout)).slice(1), [
+    pkg.scripts['test:realtime'].replaceAll('"', ''),
+  ]);
   assert.match(
     pkg.scripts['test:package'],
     /tests\/package\/\*\*\/\*\.test\.ts/,
@@ -503,7 +510,7 @@ test('a step gets its own environment and the caller keeps theirs', () => {
   assert.strictEqual(process.env.MW_PROBE, undefined);
 });
 
-test('every *.test.ts under tests/ is taken by exactly one of the unit, package and probe runs', () => {
+test('every *.test.ts under tests/ is taken by exactly one of the unit, package, probe and real-time runs', () => {
   // Striking a glob from package.json (the plan reads the same command) would leave its files running nowhere.
   const globsOf = (script: string): string[] =>
     [...script.matchAll(/"([^"]+\.test\.ts)"/g)].map((m) => m[1] ?? '');
@@ -511,6 +518,7 @@ test('every *.test.ts under tests/ is taken by exactly one of the unit, package 
     pkg.scripts.test,
     pkg.scripts['test:package'],
     pkg.scripts['test:probes'],
+    pkg.scripts['test:realtime'],
   ].map(globsOf);
   assert.ok(
     runs.every((globs) => globs.length > 0),

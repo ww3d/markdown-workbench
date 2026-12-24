@@ -1,7 +1,7 @@
 // Page lifecycle on the vscode mock: immediate save of every page change, the
 // selection page mirrored both ways, release once no tab shows a diff, and no
 // clipboard text in logs, messages or persisted state.
-import { type TestContext, test } from 'node:test';
+import { test } from 'node:test';
 import assert from 'node:assert';
 import {
   anyMessage,
@@ -12,6 +12,7 @@ import {
   setText,
   setup,
   SCHEME,
+  tick,
 } from '../helpers/clipboard-diff-setup.ts';
 import { nth } from '../helpers/nth.ts';
 import {
@@ -25,28 +26,6 @@ import {
 import type { VscodeMock } from '../helpers/vscode-mock.ts';
 
 const COMPARE = 'markdownWorkbench.compareWithClipboard';
-
-/**
- * Runs `pending` on a mocked clock, stepping it 20 ms (the swap check's poll interval) per
- * turn: the swap check gives up after its full wait without the test waiting in real time.
- * Enable the mock before starting `pending`, so its timers are mocked ones.
- */
-async function onMockedClock<T>(
-  t: TestContext,
-  pending: Promise<T>,
-): Promise<T> {
-  let settled = false;
-  const result = pending.finally(() => {
-    settled = true;
-  });
-  // Far past the check's wait; a check that never gives up fails the test instead of hanging.
-  for (let step = 0; !settled; step++) {
-    assert.ok(step < 500, 'still pending after 10 s on the mocked clock');
-    await new Promise((resolve) => setImmediate(resolve));
-    t.mock.timers.tick(20);
-  }
-  return result;
-}
 
 const activeTab = (vscode: VscodeMock) =>
   defined(vscode.window.tabGroups.activeTabGroup.activeTab, 'an active tab');
@@ -75,7 +54,7 @@ test('an edit of the selection page writes through into the file region', async 
   vscode._clipboard = 'TWO';
   const session = await opened(run(COMPARE));
   await setText(vscode, pageDoc(vscode, session.baselineUri), 'Two!');
-  await new Promise((r) => setTimeout(r, 0));
+  await tick();
   assert.strictEqual(file.getText(), 'one\nTwo!\nthree\n');
   assert.strictEqual(
     session.region.touched,
@@ -93,13 +72,13 @@ test('a user edit inside the region is mirrored into the selection page', async 
   const edit = new vscode.WorkspaceEdit();
   edit.insert(file.uri, new vscode.Position(1, 1), 'w');
   await vscode.workspace.applyEdit(edit);
-  await new Promise((r) => setTimeout(r, 0));
+  await tick();
   assert.strictEqual(pageDoc(vscode, session.baselineUri).getText(), 'twwo');
   assert.strictEqual(session.region.touched, true);
 });
 
 test('the pages are released once no tab shows the diff, and on deactivate', async () => {
-  const { vscode, cd, run, tick } = await setup('one\n', {
+  const { vscode, cd, run } = await setup('one\n', {
     selections: [[0, 0, 0, 3]],
   });
   vscode._clipboard = 'ONE';
@@ -124,7 +103,7 @@ test('the pages are released once no tab shows the diff, and on deactivate', asy
 });
 
 test('a page kept open alone (candidate tab) keeps its content; an orphan copy is freed', async () => {
-  const { vscode, run, tick } = await setup('one\n');
+  const { vscode, run } = await setup('one\n');
   vscode._clipboard = 'ONE';
   const session = await opened(run(COMPARE));
   const store = pageStore(vscode);
@@ -141,7 +120,7 @@ test('a page kept open alone (candidate tab) keeps its content; an orphan copy i
 });
 
 test('a selection page kept open alone keeps its diff and still writes into the file', async () => {
-  const { vscode, file, run, tick } = await setup('one\ntwo\n', {
+  const { vscode, file, run } = await setup('one\ntwo\n', {
     selections: [[1, 0, 1, 3]],
   });
   vscode._clipboard = 'TWO';
@@ -151,7 +130,7 @@ test('a selection page kept open alone keeps its diff and still writes into the 
   await tick();
   assert.ok(pageStore(vscode).has(session.baselineUri));
   await setText(vscode, pageDoc(vscode, session.baselineUri), 'two!');
-  for (let i = 0; i < 5; i++) await new Promise((r) => setTimeout(r, 0));
+  await tick();
   assert.strictEqual(file.getText(), 'one\ntwo!\n');
 });
 
@@ -171,7 +150,7 @@ test('restored pages of an earlier window are closed on activation', async () =>
   ).registerClipboardDiff({
     subscriptions: [],
   });
-  await new Promise((r) => setTimeout(r, 0));
+  await tick();
   const left = nth(vscode.window.tabGroups.all, 0).tabs.map((t) =>
     t.input instanceof TabInputText ? t.input.uri.path : 'diff',
   );
@@ -315,7 +294,7 @@ test('a swap VS Code only answers with a new tab beside the old one leaves the n
   assert.deepStrictEqual([input.original, input.modified], [y, x]);
 });
 
-test('a tab with the swapped sides that was open before does not count as a swap', async (t) => {
+test('a tab with the swapped sides that was open before does not count as a swap', async () => {
   const { vscode, run } = await setup('a\n');
   const x = makeUri('foreign', '/x');
   const y = makeUri('foreign', '/y');
@@ -323,29 +302,21 @@ test('a tab with the swapped sides that was open before does not count as a swap
   vscode._openTab(new TabInputTextDiff(x, y));
   vscode._commandHandlers['workbench.action.compareEditor.swapSides'] =
     () => {}; // no-op
-  t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: Date.now() });
-  assert.strictEqual(
-    await onMockedClock(t, run('markdownWorkbench.swapDiffSides')),
-    false,
-  );
+  assert.strictEqual(await run('markdownWorkbench.swapDiffSides'), false);
   assert.match(
     String(defined(vscode._warnings.at(-1), 'a warning').message),
     /did not swap this diff/,
   );
 });
 
-test('a swap VS Code silently skips is reported, not claimed', async (t) => {
+test('a swap VS Code silently skips is reported, not claimed', async () => {
   const { vscode, run } = await setup('a\n');
   vscode._openTab(
     new TabInputTextDiff(makeUri('foreign', '/x'), makeUri('foreign', '/y')),
   );
   vscode._commandHandlers['workbench.action.compareEditor.swapSides'] =
     () => {}; // no-op
-  t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: Date.now() });
-  assert.strictEqual(
-    await onMockedClock(t, run('markdownWorkbench.swapDiffSides')),
-    false,
-  );
+  assert.strictEqual(await run('markdownWorkbench.swapDiffSides'), false);
   assert.match(
     String(defined(vscode._warnings.at(-1), 'a warning').message),
     /did not swap this diff/,
@@ -368,12 +339,12 @@ test('the lifecycle check waits for the two-step swap (the tab is gone for a mom
   const session = await opened(run(COMPARE));
   const store = pageStore(vscode);
   await run('markdownWorkbench.swapDiffSides');
-  await new Promise((r) => setTimeout(r, 10));
+  await tick();
   assert.ok(store.has(session.candidateUri), 'kept across the swap');
 });
 
 test('a diff in a second editor group is kept and found there', async () => {
-  const { vscode, run, tick } = await setup('one\n');
+  const { vscode, run } = await setup('one\n');
   vscode._addGroup();
   vscode._openTab(new TabInputText(activeUri(vscode)));
   vscode._clipboard = 'ONE';
@@ -393,7 +364,7 @@ test('a diff in a second editor group is kept and found there', async () => {
 });
 
 test('a diff that is still opening is never released by a tab change', async () => {
-  const { vscode, run, tick } = await setup('one\n');
+  const { vscode, run } = await setup('one\n');
   vscode._clipboard = 'ONE';
   vscode._commandHandlers['vscode.diff'] = async () => {
     vscode._openTab(new TabInputText(makeUri('file', '/ws/other.md'))); // an unrelated tab change
@@ -422,7 +393,7 @@ test('a refused write-through is reported', async () => {
       },
     ],
   });
-  for (let i = 0; i < 5; i++) await new Promise((r) => setTimeout(r, 0));
+  await tick();
   assert.ok(
     vscode._warnings.some((w) => /could not sync/.test(String(w.message))),
   );
@@ -436,7 +407,7 @@ test('file edits outside an anchored section follow into the candidate', async (
   const edit = new vscode.WorkspaceEdit();
   edit.insert(file.uri, new vscode.Position(2, 1), ' more');
   await vscode.workspace.applyEdit(edit);
-  for (let i = 0; i < 5; i++) await new Promise((r) => setTimeout(r, 0));
+  await tick();
   assert.strictEqual(cand.getText(), '# A\n\na more\n\n## B\n\nB2\n');
   assert.strictEqual(session.prefix, '# A\n\na more\n\n');
   assert.strictEqual(session.region.touched, false);
@@ -450,7 +421,7 @@ test('an emptied selection page keeps writing into the same place', async () => 
   const session = await opened(run(COMPARE));
   const page = pageDoc(vscode, session.baselineUri);
   const tickAll = async () => {
-    for (let i = 0; i < 5; i++) await new Promise((r) => setTimeout(r, 0));
+    await tick();
   };
   await setText(vscode, page, '');
   await tickAll();
@@ -477,7 +448,7 @@ test('a write-through onto a file changed without an event writes nothing and le
   const e = new vscode.WorkspaceEdit();
   e.insert(page.uri, new vscode.Position(0, 0), '>');
   await vscode.workspace.applyEdit(e);
-  for (let i = 0; i < 10; i++) await new Promise((r) => setTimeout(r, 0));
+  await tick();
   assert.strictEqual(file.getText(), 'NEW\nhead\nHELLO\ntail\n');
   assert.strictEqual(session.region.touched, true);
   assert.ok(
@@ -491,7 +462,7 @@ test('once the candidate copy around the section diverged, file edits are no lon
   const session = await opened(run(COMPARE));
   const cand = pageDoc(vscode, session.candidateUri);
   const flush = async () => {
-    for (let i = 0; i < 10; i++) await new Promise((r) => setTimeout(r, 0));
+    await tick();
   };
   await setText(vscode, cand, cand.getText().replace('# A', '# AX'));
   const e1 = new vscode.WorkspaceEdit();
