@@ -31,6 +31,8 @@
   list of some ten thousand items, "Apply Candidate" for a placeholder and
   Shift+Tab for a selection of more than a hundred thousand lines. Tab and
   Shift+Tab no longer take seconds on a selection of that size.
+- Fixed: bold, italic and code failed with "Overlapping ranges are not allowed!"
+  when two cursors were in the same word.
 
 ## 0.35.1
 
