@@ -249,7 +249,8 @@ When you change a numbered marker by hand (e.g. type `2.` over to `5.`), the
 following siblings of the same level continue from it - `1. a / 5. b / 6. c`.
 The sequence follows your input; it is never reset to `1`, so a list may start
 at any number. Only editing the marker triggers it - editing a line's text
-leaves an intentionally non-sequential list alone. This runs behind the same
+leaves an intentionally non-sequential list alone, and so do undo, redo, a file
+that changed on disk and a switch of the line endings. This runs behind the same
 guard as Enter/Tab/Shift+Tab, so those structural edits do their own
 renumbering without the manual pass firing on top. (For custom markers, changing
 the first item of a level propagates the type to its siblings, as above.)

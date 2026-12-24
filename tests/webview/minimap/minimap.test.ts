@@ -187,7 +187,7 @@ test('a dragged minimap slider shows the active color, even while hovered', () =
 });
 
 test('the minimap keeps user-select: none', () => {
-  assert.match(css.ruleBody('#minimap'), /user-select:\s*none/);
+  assert.match(css.ruleBody('body > #minimap'), /user-select:\s*none/);
 });
 
 test('the minimap stays shown while a section is folded, so it never slides the content (#44 P2)', async () => {
@@ -227,11 +227,11 @@ test('the minimap clone drops #content own id, not just the heading ids (#44 P2)
 });
 
 test('the minimap rail is 88px wide and spans the full height; its slider has the base token', () => {
-  assert.match(css.ruleBody('#minimap'), /width:\s*88px/);
-  assert.match(css.ruleBody('#minimap'), /top:\s*0/);
-  assert.match(css.ruleBody('#minimap'), /bottom:\s*0/);
+  assert.match(css.ruleBody('body > #minimap'), /width:\s*88px/);
+  assert.match(css.ruleBody('body > #minimap'), /top:\s*0/);
+  assert.match(css.ruleBody('body > #minimap'), /bottom:\s*0/);
   assert.match(
-    css.ruleBody('#minimap-slider'),
+    css.ruleBody('#minimap > #minimap-slider'),
     /background:\s*var\(--vscode-minimapSlider-background\)/,
   );
 });

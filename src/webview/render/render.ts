@@ -18,8 +18,13 @@ import {
   refreshScrollingHeads,
   updateStickyHeads,
 } from '../tables/sticky-head.ts';
-import { applySelection } from '../tasks/selection.ts';
+import {
+  applySelection,
+  clearSelection,
+  markedTasks,
+} from '../tasks/selection.ts';
 import { rebuildToc } from '../toc/tree.ts';
+import { disarmHtml } from './disarm.ts';
 
 // Last HTML pushed into #content. The render path is fully unconditional (it
 // replaces innerHTML, re-clones the minimap, rebuilds the TOC and re-runs the
@@ -46,9 +51,14 @@ export function onRender(msg: RenderMessage): void {
     // morphdom's its DOM). Fold state is re-asserted on the live tree by applyFolds.
     const incoming = document.createElement('div');
     incoming.innerHTML = msg.html;
+    disarmHtml(incoming);
     convertInternalAnchors(incoming); // in-page [..](#id) links -> buttons, so no native #id jump (#44)
     injectFoldToggles(incoming); // a fold control on each foldable heading (#44 P2)
+    const markedBefore = markedTasks();
     morphdom(content, incoming, { childrenOnly: true }); // patch #content's children in place
+    // Selection and anchor are source lines: once other tasks stand there, they
+    // would mark - and toggle - tasks nobody selected.
+    if (markedTasks() !== markedBefore) clearSelection();
     applyFolds(true); // re-apply persisted folds in full (morphdom synced our classes away)
     lineMetrics.collect(); // cache the new [data-line] tops for the scroll-sync hot path
     applySelection();

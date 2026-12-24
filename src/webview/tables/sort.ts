@@ -4,8 +4,8 @@
 import { vscodeApi } from '../host.ts';
 
 /**
- * Source document version of the last render: a sortTable message carries it so
- * the host can drop a click made on an outdated view (docs/DECISIONS.md #49).
+ * Source document version of the last render: toggle, toggleCell and sortTable
+ * carry it so the host can drop a click made on an outdated view (docs/DECISIONS.md #49).
  */
 export let docVersion: number | undefined;
 

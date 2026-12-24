@@ -1,5 +1,5 @@
 /* Minimap: scaled clone of the rendered content, editor minimap tokens */
-#minimap {
+body > #minimap {
   position: fixed;
   top: 0;
   right: 0;
@@ -13,13 +13,13 @@
   cursor: default;
   user-select: none;
 }
-body.minimap-left #minimap {
+body.minimap-left > #minimap {
   left: 0;
   right: auto;
   border-left: none;
   border-right: 1px solid var(--border);
 }
-#minimap-slider {
+#minimap > #minimap-slider {
   position: absolute;
   left: 0;
   right: 0;
@@ -40,10 +40,10 @@ body.minimap-left #minimap {
   opacity: 1;
 }
 
-body.has-minimap #minimap {
+body.has-minimap > #minimap {
   display: block;
 }
-#minimap-content {
+#minimap > #minimap-content {
   transform-origin: top left;
   pointer-events: none;
   will-change: transform;
