@@ -246,6 +246,16 @@ test('a switch of the line endings, reported as the whole text, renumbers nothin
   assert.strictEqual(vscode._applied.length, 0);
 });
 
+test('numbered lines of a file that is no Markdown stay as they are', () => {
+  vscode._applied.length = 0;
+  for (const languageId of ['plaintext', 'python', 'yaml', 'csharp']) {
+    const doc = new MockDocument('3. a\n5. b\n9. c');
+    doc.languageId = languageId;
+    typed(doc, 0, 0);
+  }
+  assert.strictEqual(vscode._applied.length, 0);
+});
+
 // Without an active text editor every command must neither throw nor edit:
 // the key handlers hand over to the command they replace, sort explains why
 // nothing happened, and the rest simply return.

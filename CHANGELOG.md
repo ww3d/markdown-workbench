@@ -7,6 +7,8 @@
   on disk was renumbered while it was loaded and stood there as unsaved; a
   switch between LF and CRLF renumbered it, too. Only a number you type yourself
   moves the numbers below it now.
+- Fixed: changing a number at the start of a line renumbered the lines below it
+  in every kind of file, e.g. in a script, a log or YAML. It is Markdown only now.
 
 ## 0.35.1
 
