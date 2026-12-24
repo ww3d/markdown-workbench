@@ -113,6 +113,10 @@ CSP-restricted (DECISIONS.md #22). [teilweise backlog] steht: nonce only on
 the script tags, content left unrestricted (DECISIONS.md #22, predates the
 nonce but consistent with the current code) fehlt: Test
 
+HTML that would act on the view instead of being shown in it is taken out
+before the render (`disarmHtml`: a refresh, a form, the target of an image map,
+names that replace members of `document`). [erfuellt]
+
 ## Rendering pipeline
 
 markdown-it (`html: true`, `linkify`) with these plugins, registered in this
