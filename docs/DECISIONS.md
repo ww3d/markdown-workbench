@@ -69,12 +69,15 @@ A table row is a single source line holding several checkboxes. `tr_open`
 carries the line map; each converted bracket gets a per-line occurrence
 index. The source-side toggle finds the nth bracket on the line.
 
-## 10. Code spans excluded on both sides, index-preservingly
+## 10. The renderer numbers the brackets, the toggle only counts
 
-markdown-it does not convert brackets inside code spans, so the source-side
-occurrence scan must not count them either - otherwise indices drift and a
-click toggles the wrong bracket (found by a test in 0.16.0). Code spans are
-blanked with same-length spaces before counting.
+Not every `[ ]` / `[x]` of a row is a checkbox: code, a link named `x`, an
+escaped bracket or an HTML attribute stay what they are. If the source side
+decides that a second time, the two drift apart and a click changes the wrong
+place - it did for everything but code spans, which it blanked before counting
+(until 0.35.1). Now the index counts every bracket written on the line. An
+inline rule at the end of markdown-it's chain, which only sees a `[` no other
+rule took, records where the real ones stand.
 
 ## 11. Header cells (`th`) stay literal
 

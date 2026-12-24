@@ -131,8 +131,9 @@ order. [teilweise backlog] steht: options and registration order (`md` in
 - **tableCheckboxPlugin** - `[ ]`/`[x]` inside `td` cells become
   `input.cell-task`. A table row is one source line that can hold several
   checkboxes, so each input carries the row line (from `tr_open.map`) plus
-  its occurrence index on that line. Code spans are skipped; `th` cells are
-  excluded by contract. See DECISIONS.md #10/#11. [erfuellt]
+  its occurrence index on that line, counted over every bracket written there.
+  Brackets in code, link targets, escapes and HTML stay as they are; `th`
+  cells are excluded by contract. See DECISIONS.md #10/#11. [erfuellt]
 - **headingAnchorsPlugin** - assigns slugged ids to headings, the basis for
   the in-document TOC and anchor navigation (DECISIONS.md #31). [erfuellt]
 - **injectLineNumbers** - every block token with a map gets `data-line`.
@@ -150,9 +151,8 @@ order. [teilweise backlog] steht: options and registration order (`md` in
   against `CHECKBOX_RE`, flips the bracket character via one `WorkspaceEdit`
   (uniform target state for multi-select, single undo step). [erfuellt]
 - **Table cells**: `applyCellToggle(document, line, idx, checked)` - flips
-  the nth bracket occurrence on the line. Code spans are blanked
-  index-preservingly before counting so render-side and source-side
-  occurrence indices stay aligned. [erfuellt]
+  the nth bracket occurrence on the line. The renderer already counted every
+  bracket of the line, so counting alone finds the place. [erfuellt]
 - Webview side: checkbox clicks read `hasAttribute('checked')` (the live
   `.checked` has already flipped when the click handler runs). A cell with
   exactly one checkbox toggles on any click inside the cell (`:has()`-based

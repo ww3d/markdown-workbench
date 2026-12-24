@@ -299,17 +299,14 @@ function wireWebview(document, webviewPanel, closeWithDocument) {
   });
 }
 
-// Flip the nth "[ ]"/"[x]" occurrence on a source line (table cells).
-// Code spans are blanked out (index-preserving) before counting, because the
-// renderer does not convert brackets inside them either - otherwise the
-// occurrence indices would drift apart.
+// Flip the nth "[ ]"/"[x]" occurrence on a source line (table cells). Counts
+// every occurrence, as the renderer does when it numbers the checkboxes.
 function applyCellToggle(document, lineNo, idx, checked) {
   if (lineNo < 0 || lineNo >= document.lineCount) return;
   const text = document.lineAt(lineNo).text;
-  const scannable = text.replace(/(`+)[^`]*?\1/g, (m) => ' '.repeat(m.length));
   const re = /\[( |x|X)\]/g;
   let i = 0;
-  for (const m of scannable.matchAll(re)) {
+  for (const m of text.matchAll(re)) {
     if (i++ === idx) {
       const edit = new vscode.WorkspaceEdit();
       edit.replace(
