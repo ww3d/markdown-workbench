@@ -493,7 +493,7 @@ test('body is selectable (user-select: text)', () => {
 });
 
 test('the minimap keeps user-select: none', () => {
-  assert.match(ruleBody('#minimap'), /user-select:\s*none/);
+  assert.match(ruleBody('body > #minimap'), /user-select:\s*none/);
 });
 
 test('both checkbox inputs keep user-select: none', () => {
@@ -2012,16 +2012,34 @@ test('the rail reserves body padding on the TOC side', () => {
   );
 });
 
+test('a heading named like a part of the view keeps its own look', () => {
+  // "# TOC" gets the id of the table of contents: a rule for "#toc" alone hid it.
+  install();
+  const views = loadFresh('src/views.js');
+  views.setExtensionUri('EXT');
+  const html = views.getWebviewHtml({ asWebviewUri: String, cspSource: '' });
+  const ids = [...html.matchAll(/ id="([\w-]+)"/g)].map((m) => m[1]);
+  assert.ok(ids.includes('toc'));
+  const selectors = (CSS.match(/[^{}]+\{[^{}]*\}/g) || []).flatMap((rule) =>
+    rule.slice(0, rule.indexOf('{')).split(',').map(normSelector),
+  );
+  for (const id of ids) {
+    const target = new RegExp(`(^|\\s)#${id}(:[\\w-]+)?$`);
+    for (const selector of selectors.filter((s) => target.test(s)))
+      assert.match(selector, /^(body\S* >|#(toc|minimap)\S*( >)?) #/);
+  }
+});
+
 test('the FAB and overlay are hidden until their body classes are set', () => {
-  assert.match(ruleBody('#toc'), /display:\s*none/);
-  assert.match(ruleBody('#toc-fab'), /display:\s*none/);
-  assert.match(ruleBody('#toc-backdrop'), /display:\s*none/);
-  assert.match(ruleBody('body.has-toc.toc-rail #toc'), /display:\s*flex/);
+  assert.match(ruleBody('body > #toc'), /display:\s*none/);
+  assert.match(ruleBody('body > #toc-fab'), /display:\s*none/);
+  assert.match(ruleBody('body > #toc-backdrop'), /display:\s*none/);
+  assert.match(ruleBody('body.has-toc.toc-rail > #toc'), /display:\s*flex/);
   assert.match(
-    ruleBody('body.has-toc.toc-fab #toc-fab'),
+    ruleBody('body.has-toc.toc-fab > #toc-fab'),
     /display:\s*inline-flex/,
   );
-  assert.match(ruleBody('body.toc-open #toc-backdrop'), /display:\s*block/);
+  assert.match(ruleBody('body.toc-open > #toc-backdrop'), /display:\s*block/);
 });
 
 test('headings carry a scroll-margin-top so anchors clear the top edge', () => {
@@ -2029,7 +2047,7 @@ test('headings carry a scroll-margin-top so anchors clear the top edge', () => {
 });
 
 test('the TOC rail is layout/paint contained like the top bars', () => {
-  assert.match(ruleBody('#toc'), /contain:\s*layout\s+paint/);
+  assert.match(ruleBody('body > #toc'), /contain:\s*layout\s+paint/);
 });
 
 // --- Breadcrumb + sticky-scroll stack (#33): pure sibling/scroll-margin logic,
@@ -3248,12 +3266,12 @@ test('every breadcrumb segment is the same fixed-height box (#44 review 8)', () 
   // plain one. (The rendered pixel height is a manual VS Code check; the fixed
   // geometry is the headless contract.)
   assert.match(
-    ruleBody('#breadcrumb'),
+    ruleBody('body > #breadcrumb'),
     /height:\s*28px/,
     'the bar is a fixed height',
   );
   assert.doesNotMatch(
-    ruleBody('#breadcrumb'),
+    ruleBody('body > #breadcrumb'),
     /min-height/,
     'not a content-dependent min-height',
   );
@@ -3312,24 +3330,36 @@ test('the breadcrumb reserves body top padding from its measured height', () => 
 });
 
 test('the sticky stack sits directly below the breadcrumb', () => {
-  assert.match(ruleBody('#sticky-scroll'), /top:\s*var\(--breadcrumb-height/);
+  assert.match(
+    ruleBody('body > #sticky-scroll'),
+    /top:\s*var\(--breadcrumb-height/,
+  );
 });
 
 test('both bars and the picker are hidden until their body classes are set', () => {
-  assert.match(ruleBody('#breadcrumb'), /display:\s*none/);
-  assert.match(ruleBody('#sticky-scroll'), /display:\s*none/);
-  assert.match(ruleBody('#breadcrumb-dropdown'), /display:\s*none/);
-  assert.match(ruleBody('body.has-breadcrumb #breadcrumb'), /display:\s*flex/);
-  assert.match(ruleBody('body.has-sticky #sticky-scroll'), /display:\s*flex/);
+  assert.match(ruleBody('body > #breadcrumb'), /display:\s*none/);
+  assert.match(ruleBody('body > #sticky-scroll'), /display:\s*none/);
+  assert.match(ruleBody('body > #breadcrumb-dropdown'), /display:\s*none/);
   assert.match(
-    ruleBody('body.breadcrumb-dropdown-open #breadcrumb-dropdown'),
+    ruleBody('body.has-breadcrumb > #breadcrumb'),
+    /display:\s*flex/,
+  );
+  assert.match(ruleBody('body.has-sticky > #sticky-scroll'), /display:\s*flex/);
+  assert.match(
+    ruleBody('body.breadcrumb-dropdown-open > #breadcrumb-dropdown'),
     /display:\s*flex/,
   );
 });
 
 test('the bars fill the content region via insets that clear the minimap and TOC rail', () => {
-  assert.match(ruleBody('#breadcrumb'), /left:\s*var\(--bar-inset-left\)/);
-  assert.match(ruleBody('#breadcrumb'), /right:\s*var\(--bar-inset-right\)/);
+  assert.match(
+    ruleBody('body > #breadcrumb'),
+    /left:\s*var\(--bar-inset-left\)/,
+  );
+  assert.match(
+    ruleBody('body > #breadcrumb'),
+    /right:\s*var\(--bar-inset-right\)/,
+  );
   assert.match(
     ruleBody('body.has-minimap:not(.minimap-left)'),
     /--bar-inset-right:\s*104px/,

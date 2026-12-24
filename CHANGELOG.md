@@ -22,6 +22,8 @@
 - Fixed: a click in the preview while an edit elsewhere had just added or removed
   lines ticked a neighbouring task. Such a click is dropped now, and a selection
   of several tasks ends once they stand on other lines.
+- Fixed: a heading named like a part of the preview was invisible or misshapen,
+  e.g. `# TOC`, `# Minimap` or `# Breadcrumb`.
 
 ## 0.35.1
 
