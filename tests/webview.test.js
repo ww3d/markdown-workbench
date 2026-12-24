@@ -1423,6 +1423,54 @@ test('batch select (Ctrl/Shift) fires from the checkbox, never from the label', 
   );
 });
 
+test('a toggle carries the document version of the render it was clicked in', () => {
+  const r = runWebviewScript();
+  r.send({ type: 'render', html: '<p>a</p>', version: 7 });
+  r.send({ type: 'render', html: '<p>a</p>', version: 8 }); // same HTML, no rebuild
+  fireClick(r, listCheckboxTarget(3, false));
+  assert.strictEqual(r.state.posted.at(-1).version, 8);
+  fireClick(r, cellCheckboxTarget(4, 0, false));
+  assert.strictEqual(r.state.posted.at(-1).version, 8);
+});
+
+test('the batch selection ends when an edit puts other tasks on its lines', () => {
+  const r = runWebviewScript({ expose: ['selection'] });
+  let tasks = [];
+  r.document.getElementById('content').querySelectorAll = (s) =>
+    s === 'li.task' ? tasks : [];
+  const show = (html, byLine) => {
+    const morph = global.morphdom;
+    global.morphdom = () => {
+      tasks = Object.entries(byLine).map(([line, textContent]) => ({
+        dataset: { line },
+        textContent,
+        classList: { toggle() {} },
+      }));
+    };
+    try {
+      r.send({ type: 'render', html });
+    } finally {
+      global.morphdom = morph;
+    }
+  };
+  const select = () =>
+    fireClick(r, listCheckboxTarget(5, false), { ctrlKey: true });
+  show('0', { 2: 'a', 5: 'b' });
+  select();
+  show('1', { 2: 'a changed', 5: 'b' });
+  assert.deepStrictEqual([...r.fns.selection], [5], 'same task: kept');
+  show('2', { 3: 'a changed', 6: 'b' });
+  assert.strictEqual(r.fns.selection.size, 0, 'moved to another line');
+  show('3', { 2: 'a', 5: 'b' });
+  select();
+  show('4', { 2: 'b', 5: 'a' });
+  assert.strictEqual(r.fns.selection.size, 0, 'swapped with another task');
+  // Shift+click finds no anchor any more and toggles like a plain click.
+  fireClick(r, listCheckboxTarget(2, false), { shiftKey: true });
+  assert.strictEqual(r.fns.selection.size, 0);
+  assert.strictEqual(r.state.posted.at(-1).type, 'toggle');
+});
+
 test('Escape clears the batch selection (regression)', () => {
   const r = runWebviewScript({ expose: ['selection'] });
   fireClick(r, listCheckboxTarget(7, false), { ctrlKey: true });
