@@ -1,6 +1,6 @@
-// Runs in the page (soft-motion.ui.js): opens and closes everything that opens and
+// Runs in the page (soft-motion.ui.ts): opens and closes everything that opens and
 // closes, and looks at it at given times (page-tools.js).
-/* global report, scrollWindowTo, dropdown, breadcrumb, stickyScroll, tocPanel, tocFab, tocBackdrop, tocList */
+/* global report */
 const {
   checks,
   check,
@@ -18,6 +18,15 @@ const {
   hold,
   finish,
 } = window.tools;
+const { scrollWindowTo } = window.__mw; // bench/webview-internals.ts
+const byId = (id) => document.getElementById(id);
+const breadcrumb = byId('breadcrumb');
+const dropdown = byId('breadcrumb-dropdown');
+const stickyScroll = byId('sticky-scroll');
+const tocPanel = byId('toc');
+const tocList = byId('toc-list');
+const tocFab = byId('toc-fab');
+const tocBackdrop = byId('toc-backdrop');
 const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 const popups = [

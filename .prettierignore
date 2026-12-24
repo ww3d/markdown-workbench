@@ -3,3 +3,4 @@
 # pnpm writes, and AGENTS.md, which only the maintainer edits.
 pnpm-lock.yaml
 AGENTS.md
+.tools/

@@ -48,6 +48,12 @@ checkboxes; every toggle is mirrored surgically into the source file.
   "Reopen Editor With...".
 - Both modes mark their tabs with the workbench icon and a
   "Workbench: <file>" title, like the built-in preview marks its tabs.
+- **Instant after a restart**: when VS Code restarts, a workbench panel shows its
+  last content at its last scroll position at once, before the document is rendered
+  again - and when nothing changed meanwhile, it is not rendered again at all. A
+  very large document (more than 512 KiB of rendered HTML) or an update of the
+  extension brings the view back without this instant content; it then renders as
+  usual.
 
 Menu placement mirrors the built-in preview: two icon buttons at the end of
 the tab row (the split-workbench glyph opens to the side, Alt held switches it
@@ -243,7 +249,8 @@ When you change a numbered marker by hand (e.g. type `2.` over to `5.`), the
 following siblings of the same level continue from it - `1. a / 5. b / 6. c`.
 The sequence follows your input; it is never reset to `1`, so a list may start
 at any number. Only editing the marker triggers it - editing a line's text
-leaves an intentionally non-sequential list alone. This runs behind the same
+leaves an intentionally non-sequential list alone, and so do undo, redo, a file
+that changed on disk and a switch of the line endings. This runs behind the same
 guard as Enter/Tab/Shift+Tab, so those structural edits do their own
 renumbering without the manual pass firing on top. (For custom markers, changing
 the first item of a level propagates the type to its siblings, as above.)
@@ -335,6 +342,50 @@ renumber them with the same machinery as native numbered lists.
   and puts the cursor on the empty line in between (delimiter and
   indentation preserved; already-closed fences get a normal newline)
 
+### Tables
+
+Editing a GFM table in the editor, on a table model that sees exactly the
+table the preview renders: rows split like GFM (`\|` stays content, a `|`
+inside a code span splits), tables without border pipes, inside list items and
+in blockquotes (the `>` / indent prefix is kept byte for byte). Column widths
+count display columns per grapheme, so CJK and emoji line up.
+
+- **Enter** in a row adds an empty row below with the cursor in its first cell;
+  before the first cell a row above; in the header or delimiter row a row
+  under the delimiter. On a typed header (`| Name | Age`) Enter adds the
+  delimiter row and an empty row. Enter in the last, empty row ends the table.
+  The table is aligned in the same undo step; only changed characters are
+  replaced. Several cursors, a selection, code blocks and the frontmatter keep
+  the normal Enter.
+- **Shift+Enter** inside a cell inserts `<br>` (`tables.cellLineBreak`).
+- **Tab / Shift+Tab** move to the next / previous cell and select its content,
+  over the delimiter row and across rows; Tab in the last cell adds a row;
+  Shift+Tab never outdents a table row. Short rows are filled. `|` + Tab on a
+  new line closes the cell and opens the next one.
+- **Up / Down** stay in the same column (with `editor.wordWrap` off), at the
+  same visual position or the end of a shorter cell.
+- **New rows continue checkbox columns** with `[ ]`.
+- **Sort** the table by the column at the cursor (Alt+M, ascending or
+  descending; numbers by value, empty cells last) - or click the sort button
+  that appears on a header cell in the preview: the source is sorted, one
+  undo step.
+- **Columns**: insert left/right, delete, move left/right (Alt+M).
+- **Paste** tab- or comma-separated data (Excel, CSV) and pick "Insert as
+  Markdown table" in the paste menu; `|` in the data is escaped.
+- **Warnings** for cells beyond the header width (GFM drops them silently),
+  with the quick fix "Add column to header"; a code action right-aligns a
+  number column (`--:`).
+- The automatic alignment switches to the compact form when a line would
+  exceed `tables.maxAlignedWidth` (100); Evenly Distribute / Consolidate
+  always do what they say.
+
+Settings (`markdownWorkbench.tables.*`, all on by default): `enabled`,
+`enterBehavior` (`newRow` / `nextRowSameColumn`), `tabSelectsCell`,
+`tabAddsRow`, `arrowNavigation`, `autoAlign`, `maxAlignedWidth`,
+`ambiguousWidth` (`narrow` / `wide`), `cellLineBreak`, `createFromPipe`,
+`continueCheckboxes`, `suggestNumericAlign`, `previewSort`, `pasteAsTable`,
+`validate`.
+
 ### Authoring shortcuts (Alt+D chords, Alt+M menu)
 
 Modeled on the Learn Markdown bindings:
@@ -349,8 +400,9 @@ Modeled on the Learn Markdown bindings:
 
 Menu/palette only: Bulleted / Numbered / Task list (prefixes the selected
 lines or inserts a marker), Insert Table (size prompt, snippet with
-tabstops), Evenly Distribute Table / Consolidate Table (reflows the table at
-the cursor or in the selection, keeps `:---:` alignment markers), Sort
+tabstops), Evenly Distribute Table / Consolidate Table (reflows every table the
+selection touches, or the table at the cursor; keeps `:---:` alignment markers), the table sort and column
+commands (see Tables), Sort
 Selection Ascending/Descending (numeric-aware), Insert Language Identifier
 (quick pick over the bundled shiki languages).
 
@@ -431,13 +483,13 @@ The promise, as decided (DECISIONS.md #48):
 
 > Die Extension schreibt den Clipboard-Inhalt nie auf die Platte. Damit VS Code
 > keine Sicherung anlegt, speichert sie jede Aenderung sofort in den Speicher;
-> gemessen durch den Waechter-Test (`tests/integration/guard/scenario.js`).
+> gemessen durch den Waechter-Test (`tests/integration/guard/scenario.ts`).
 > Ausnahmen: 'Speichern unter' auf ein lokales Ziel ist eine ausdrueckliche
 > Nutzerhandlung. Scheitert das Speichern, kann VS Code eine Sicherung anlegen.
 
 In English: the extension never writes the clipboard text to disk. So that VS Code
 makes no backup of it, every change is saved to memory at once - measured by the
-guard test `tests/integration/guard/scenario.js` in a real VS Code (a normal window
+guard test `tests/integration/guard/scenario.ts` in a real VS Code (a normal window
 with the packaged extension, minimum and current version), which fails on any backup
 file, on a page left unsaved long enough to be backed up, and on any file write or
 log line with the clipboard text. Exceptions: "Save
@@ -455,7 +507,10 @@ fails, VS Code may create a backup (you get a warning).
 | `markdownWorkbench.insertWebLink` / `insertFileLink`                                                                       | Link to Web / File              | Alt+D K / L                                                     |
 | `markdownWorkbench.authoringMenu`                                                                                          | Markdown Authoring Menu         | Alt+M                                                           |
 | `markdownWorkbench.insert*List`, `insertTable`, `distributeTable`, `consolidateTable`, `sort*`, `insertLanguageIdentifier` | see authoring menu              | palette / Alt+M                                                 |
+| `markdownWorkbench.sortTableAscending` / `sortTableDescending`                                                             | Sort Table by Column            | palette / Alt+M                                                 |
+| `markdownWorkbench.insertColumnLeft` / `insertColumnRight` / `deleteColumn` / `moveColumnLeft` / `moveColumnRight`         | Table column commands           | palette / Alt+M                                                 |
 | `markdownWorkbench.onEnterKey` / `onTabKey` / `onShiftTabKey`                                                              | (internal)                      | Enter / Tab / Shift+Tab in markdown editors                     |
+| `markdownWorkbench.onUpKey` / `onDownKey`                                                                                  | (internal)                      | Up / Down inside a table (`markdownWorkbench.inTable`)          |
 | `markdownWorkbench.joinForwardOrFallback`                                                                                  | Join Next Content Line          | Ctrl+Delete (only when `editing.forwardJoin.enabled` is on)     |
 | `markdownWorkbench.joinBackwardOrFallback`                                                                                 | Join With Previous Content Line | Ctrl+Backspace (only when `editing.backwardJoin.enabled` is on) |
 | `markdownWorkbench.compareWithClipboard`                                                                                   | Compare with Clipboard          | palette; bind in `keybindings.json`                             |
@@ -492,19 +547,21 @@ gh attestation verify markdown-workbench-<version>.vsix --repo ww3d/markdown-wor
 ## Build from source
 
 ```powershell
-pnpm install --frozen-lockfile
-pnpm run package       # bundle into dist/ and create the vsix
+.\Build.cmd                                  # Windows; build.sh on Linux / macOS
+eng\common\build.ps1 -Task Package           # the .vsix; eng/common/build.sh --task Package
 ```
 
-Needs Node 26 or later. Dependencies: markdown-it, markdown-it-front-matter,
-shiki.
+The scripts fetch the pinned Node and pnpm into `.tools/`; nothing needs to be installed
+beforehand.
+
+TypeScript, bundled by tsdown into `dist/` (the extension host and the webview).
+Runtime dependencies, bundled: markdown-it, markdown-it-front-matter, shiki,
+get-east-asian-width; the webview bundles morphdom.
 
 ## Development
 
 ```powershell
-pnpm install --frozen-lockfile
-pnpm test              # node:test suites
-./build.ps1            # check, version check, coverage gate, package, integration tests
+eng\common\build.ps1   # check, version check, coverage gate, package, integration tests (eng/common/build.sh on Linux / macOS)
 ```
 
 The integration tests start a real VS Code (under Linux through `xvfb-run`).

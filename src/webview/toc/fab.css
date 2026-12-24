@@ -1,0 +1,104 @@
+/* FAB + overlay (narrow view). The button sits on the TOC side above the hint
+   bar; a click opens the same TOC as a floating card over a dimming backdrop. */
+body > #toc-fab {
+  position: fixed;
+  bottom: 32px;
+  z-index: 6;
+  display: none;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--border);
+  border-radius: 50%;
+  background: var(
+    --vscode-button-secondaryBackground,
+    var(--vscode-editorWidget-background, var(--vscode-editor-background))
+  );
+  color: var(--vscode-foreground);
+  cursor: pointer;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.28);
+}
+body > #toc-fab:hover {
+  background: var(
+    --vscode-button-hoverBackground,
+    var(--vscode-list-hoverBackground)
+  );
+}
+body.toc-left > #toc-fab {
+  left: 16px;
+}
+body:not(.toc-left) > #toc-fab {
+  right: 16px;
+}
+body.has-toc.toc-fab > #toc-fab {
+  display: inline-flex;
+}
+body > #toc-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 6;
+  display: none;
+  opacity: 0;
+  pointer-events: none; /* closing: in nobody's way */
+  background: rgba(0, 0, 0, 0.35);
+  transition:
+    opacity var(--dur-fast) var(--ease),
+    display var(--dur-fast) allow-discrete;
+}
+body.toc-open > #toc-backdrop {
+  display: block;
+  opacity: 1;
+  pointer-events: auto;
+  transition-duration: var(--dur);
+}
+/* The overlay keeps its place while it fades out, so the place hangs on the fab
+   mode, not on the open state. */
+body.has-toc.toc-fab > #toc {
+  opacity: 0;
+  translate: 0 6px; /* comes up from the button */
+  pointer-events: none;
+  z-index: 7;
+  top: auto;
+  bottom: 80px; /* the button (32 + 40) and a gap of 8 */
+  box-sizing: border-box;
+  width: 278px;
+  /* Whole pixels, and in a low view a gap of 16 above. */
+  max-height: round(down, min(60vh, 100vh - 96px), 1px);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.35);
+}
+/* Only once it was opened (layout.ts): a view that gets narrow turns the rail into
+   the closed overlay, and that must not flash up and fade. */
+body.toc-fab.toc-soft > #toc {
+  transition:
+    opacity var(--dur-fast) var(--ease),
+    translate var(--dur-fast) var(--ease),
+    display var(--dur-fast) allow-discrete;
+}
+body.toc-fab.toc-open > #toc {
+  display: flex;
+  opacity: 1;
+  translate: none;
+  pointer-events: auto;
+  transition-duration: var(--dur);
+}
+body.toc-fab.toc-left > #toc {
+  left: 16px;
+  right: auto;
+}
+body.toc-fab:not(.toc-left) > #toc {
+  right: 16px;
+  left: auto;
+}
+@starting-style {
+  body.toc-open > #toc-backdrop {
+    opacity: 0;
+  }
+  body.toc-fab.toc-open > #toc {
+    opacity: 0;
+    translate: 0 6px;
+  }
+}

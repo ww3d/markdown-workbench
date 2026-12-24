@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.36.0
+## 0.39.0
 
 - New: the breadcrumb picker, the table of contents over a narrow view and its
   branches open softly in 250 ms and close in 167 ms (#293). They can be used from
@@ -11,6 +11,89 @@
 - Fixed: the table of contents over a narrow view covered the upper edge of its
   button; it now stands above it, in line with it.
 - Development: `pnpm run test:ui` measures this in a real Chromium.
+
+## 0.38.0
+
+- Requires VS Code 1.150 or later (was 1.100).
+- Updated the bundled renderer: markdown-it 15.2 and shiki 4.8. Directly below a
+  link reference definition, an indented line or a list that does not start at 1
+  is now a paragraph, as CommonMark has it.
+- Development: Node.js 26.15.1, pnpm 12.30.1 and every package at its newest
+  version; the build runs without hints and warnings, and fails when a bundle
+  would inline a package that is not listed in `tsdown.config.ts`.
+
+## 0.37.0
+
+- After a VS Code restart the preview panel shows its last content at its last
+  scroll position at once, before the document is rendered again; when nothing
+  changed meanwhile, it is not rendered again at all (#92).
+- The first render comes sooner after the extension starts (about 40 % less time
+  to the first render in the activation benchmark): the syntax highlighter now
+  loads in the background right after activation instead of with the extension,
+  and code blocks are highlighted as soon as it is ready.
+- A smaller preview: the webview ships as one minified script and one stylesheet,
+  about a third of its former compressed size (42 kB), and its script is ready
+  sooner after the panel opens (load benchmark).
+- Development: the code base is TypeScript 7 (#2), checked by `tsc -b` in the gate;
+  the webview is split into modules under `src/webview/` with a typed message
+  protocol, and a size gate fails the build when a bundle outgrows its limit.
+
+## 0.36.0
+
+- Markdown tables are now comfortable to edit in the editor (#86). Enter adds
+  a row (above, below, or under the header), completes a typed header with its
+  delimiter row, and ends the table in an empty last row; Tab / Shift+Tab jump
+  from cell to cell and select the content; Up / Down stay in the column;
+  Shift+Enter puts a `<br>` into a cell. The table is aligned in the same undo
+  step, and only what changed is rewritten.
+- The editor now sees exactly the table the preview renders - it reads the
+  preview's own parse: `\|` stays in its cell (Distribute / Consolidate used to
+  split it and drop the escape), tables without border pipes, in list items and
+  in blockquotes are recognized, nothing in code or HTML blocks is touched, and
+  CJK and emoji align by their display width. Distribute / Consolidate align
+  every table a selection touches.
+- Sort a table by a column from the editor or with the new sort button on a
+  header cell in the preview - the source file is sorted, one undo step.
+- Insert, delete and move table columns (Alt+M); paste tab- or
+  comma-separated data as a Markdown table; a warning for cells beyond the
+  header width with a quick fix; a code action to right-align number columns;
+  checkbox columns continue in new rows.
+- 15 new settings under `markdownWorkbench.tables.*` switch each part on or
+  off.
+
+## 0.35.2
+
+- Fixed: undoing or redoing a changed list number renumbered the list again,
+  which dropped every step still to be redone; a file whose list numbers changed
+  on disk was renumbered while it was loaded and stood there as unsaved; a
+  switch between LF and CRLF renumbered it, too. Only a number you type yourself
+  moves the numbers below it now.
+- Fixed: changing a number at the start of a line renumbered the lines below it
+  in every kind of file, e.g. in a script, a log or YAML. It is Markdown only now.
+- Fixed: numbered lines inside a fenced code block, an HTML block or front matter
+  were renumbered like a list, by a changed number and by Enter, Tab and
+  Shift+Tab. Their numbers stay as they are now.
+- Fixed: a click on a table checkbox changed another place of the row when an
+  earlier `[ ]` or `[x]` there was no checkbox, e.g. a link named `x`, an escaped
+  bracket or an HTML attribute.
+- Fixed: a click on a task in a block quote (`> - [ ] a`) or behind three list
+  markers (`- - - [ ] a`) did nothing. Where a click could not work - code
+  (`` - `[ ]` ``), a missing space after the box, a box on the line below the
+  marker - the preview shows the text instead of a dead checkbox.
+- Fixed: a click in the preview while an edit elsewhere had just added or removed
+  lines ticked a neighbouring task. Such a click is dropped now, and a selection
+  of several tasks ends once they stand on other lines.
+- Fixed: a heading named like a part of the preview was invisible or misshapen,
+  e.g. `# TOC`, `# Minimap` or `# Breadcrumb`.
+- Fixed: HTML in a document could end its preview - a `<meta http-equiv="refresh">`,
+  a submitted form or a click on an image map left an error page, an element named
+  like a browser function (`<img name="createElement">`) stopped every update.
+- Fixed: very long input failed with an error - the preview of a custom-marker
+  list of some ten thousand items, "Apply Candidate" for a placeholder and
+  Shift+Tab for a selection of more than a hundred thousand lines. Tab and
+  Shift+Tab no longer take seconds on a selection of that size.
+- Fixed: bold, italic and code failed with "Overlapping ranges are not allowed!"
+  when two cursors were in the same word.
 
 ## 0.35.1
 

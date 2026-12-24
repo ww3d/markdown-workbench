@@ -1,3 +1,7 @@
 allowBuilds:
   # Places the platform signing binary that @vscode/vsce loads.
   "@vscode/vsce-sign": true
+# tsdown ships agent instructions and pnpm asks on every install whether to add them; this repo keeps its own.
+permissions:
+  tsdown:
+    skills: false

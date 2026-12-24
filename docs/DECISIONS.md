@@ -55,7 +55,9 @@ The webview script and styles ship as plain media assets
 (`media/webview.js` / `media/webview.css`), loaded into a slim HTML skeleton
 via `asWebviewUri` (see #23 for the extraction history). No framework, no
 build step for the view. State lives in the source document; the webview is
-re-rendered from scratch on every change.
+re-rendered from scratch on every change. _(Addendum: revised by #50 - the webview is
+TypeScript modules under `src/webview/`, bundled by tsdown into `dist/webview.js` and
+`dist/webview.css`, so the view has a build step now; still no framework.)_
 
 ## 8. Frontmatter as a property card
 
@@ -69,12 +71,15 @@ A table row is a single source line holding several checkboxes. `tr_open`
 carries the line map; each converted bracket gets a per-line occurrence
 index. The source-side toggle finds the nth bracket on the line.
 
-## 10. Code spans excluded on both sides, index-preservingly
+## 10. The renderer numbers the brackets, the toggle only counts
 
-markdown-it does not convert brackets inside code spans, so the source-side
-occurrence scan must not count them either - otherwise indices drift and a
-click toggles the wrong bracket (found by a test in 0.16.0). Code spans are
-blanked with same-length spaces before counting.
+Not every `[ ]` / `[x]` of a row is a checkbox: code, a link named `x`, an
+escaped bracket or an HTML attribute stay what they are. If the source side
+decides that a second time, the two drift apart and a click changes the wrong
+place - it did for everything but code spans, which it blanked before counting
+(until 0.35.1). Now the index counts every bracket written on the line. An
+inline rule at the end of markdown-it's chain, which only sees a `[` no other
+rule took, records where the real ones stand.
 
 ## 11. Header cells (`th`) stay literal
 
@@ -200,7 +205,9 @@ Shiki language/theme chunk dies on load - and `initHighlighter` catches the
 error and silently falls back to plain code blocks. The entry must only
 _extend_ its exports (`Object.assign(module.exports, ...)`); the inner
 modules are wrapped by Rolldown and may keep reassigning. The trap
-disappears structurally with the TypeScript/ESM migration.
+disappears structurally with the TypeScript/ESM migration. _(Addendum: revised by #50 -
+the ESM entry exports with `export`, so the trap is gone; the bundle smoke, now
+`scripts/bundle-smoke.ts`, still loads the lazy chunks from an isolated directory.)_
 
 **Shiki engine: JavaScript regex instead of Oniguruma WASM (0.24.1):** a
 second trap sat under the first one, masked by it. Shiki's default engine
@@ -221,7 +228,10 @@ temp directory outside the repo (no node_modules on Node's upward search
 path - the installed topology), drives the bundle through the vscode mock
 and asserts real Shiki output for every one of the 18 bundled languages
 (inline colors, no `language-*` fallback). It runs as its own step right
-after the bundle in `build.ps1`.
+after the bundle in `build.ps1`. _(Addendum, #102: the copy lies in the repo's
+`artifacts/tmp/` now, as no test writes outside the repo; instead of the place, a
+resolve hook keeps `node_modules` away - a module the bundle loads from outside
+its own directory is an error.)_
 
 ## 22. Out of scope (deliberate, revisit on demand)
 
@@ -253,7 +263,10 @@ Three coordinated structural changes, no behavior change:
   unchanged. No new abstractions - the boundaries follow the functions that
   were already there. `_internal` test exports moved with their code; the
   test `loadFresh` helper now drops the whole `src/` graph so each module
-  re-binds the `vscode` mock consistently.
+  re-binds the `vscode` mock consistently. _(Addendum, 2026-09-29T2304Z: `render.js`, `views.js` and
+  `editing.js` were later split into the folders `src/render/`, `src/views/` and
+  `src/editing/` (#91); `docs/ARCHITECTURE.md` § "Module layout" holds the current
+  layout.)_
 - **Webview asset extraction.** The inline HTML template (~500 lines of
   CSS/JS in a string) became real files `media/webview.js` /
   `media/webview.css`, loaded via `webview.asWebviewUri` under a CSP with
@@ -300,7 +313,7 @@ edit-toggle loop, plus one syntax decision:
   text while typing. An empty label renders as a clickable task row.
 - **Compound items are first-class.** `1. - [ ] foo` (a numbered item whose
   content is a one-line bullet task list) is valid CommonMark and renders
-  as a task row; toggle (CHECKBOX_RE: (marker, whitespace) x2, box) and
+  as a task row; toggle (CHECKBOX_RE: any quote and list markers, box) and
   Enter continuation (leading marker follows its rule, the rest of the
   prefix continues verbatim with a fresh box) treat it as equivalent
   syntax. Render and toggle path classify the same lines as tasks.
@@ -431,7 +444,11 @@ it is preserved.
   The manual pass fires only when the edit actually touched the marker region
   (the change's start column is within indent+marker), so editing the body of a
   line in an intentionally non-sequential list does not reflow it - the one
-  place where "sequence follows input" must not over-reach. Custom markers keep
+  place where "sequence follows input" must not over-reach. Undo, redo and a
+  reload from disk never fire it: an edit on top would drop the redo steps, or
+  change a file the user did not touch. VS Code reports a reload like the first
+  typed change (document still clean, no reason), so such a change waits for the
+  event that says the document is dirty; a reload has none. Custom markers keep
   their first-of-level type propagation (#26); native numbers continue from any
   edited item.
 
@@ -684,7 +701,9 @@ open only while its heading is still on the chain, otherwise closes it.
 #32 put on the headings is now set to the measured breadcrumb + stack height plus
 a small gap (`topBarsScrollMargin`, pure/unit-tested; the stylesheet default
 `1.2em` is reproduced when both bars are hidden), and `navigateToHash` subtracts
-the same offset so an anchor jump lands _below_ the bars, not behind them (the
+the same offset so an anchor jump lands _below_ the bars, not behind them
+_(Addendum, 2026-09-29T2304Z: superseded by #36 - the bar height is computed from fixed geometry, never
+measured, and `--toc-scroll-margin` is a constant written once.)_ (the
 sticky-scroll dynamic-height caveat is inherent and shared with VS Code: the
 offset uses the current stack height, not the target section's). The bars fill
 the content region only, clearing the minimap and the TOC rail through the same
@@ -780,7 +799,8 @@ of PR #46; a pre-existing gap, taken in the same PR.
   so the extension activates to deserialize it.
 - **State is the document URI, persisted webview-side.** VS Code only persists
   what the webview writes via `setState`, so the document URI rides the `config`
-  message (`views.js`) and the webview stores it (`vscode.setState`). The
+  message (`views.js`; today `src/views/wire.js`, addendum
+  2026-09-29T2304Z) and the webview stores it (`vscode.setState`). The
   serializer's `deserializeWebviewPanel(panel, state)` reads `state.documentUri`,
   reopens the document and re-wires the panel through the **same**
   `attachPreviewPanel` path as a fresh open (icon, previews-map bookkeeping,
@@ -793,6 +813,9 @@ of PR #46; a pre-existing gap, taken in the same PR.
 - **Scroll position is not restored (deliberate).** Persisting it would mean a
   `setState` in the scroll hot path for a marginal gain; the restored preview
   opens at the top. The issue lists scroll restore as "ideally", not required.
+  _(Addendum: revised by #50 - the webview persists its last render with the scroll
+  position and shows both at once after a restart; the write is throttled to one
+  `setState` per quiet phase, never one per scroll frame.)_
 
 **Not verified in the sandbox:** the actual close/reopen cycle in a real VS Code
 needs manual verification; the headless tests cover the serializer registration,
@@ -827,7 +850,8 @@ fired callbacks throughout a drag. It was struck entirely; the single rAF trigge
 is what remains.
 
 **TOC chevrons with sticky manual state (#48).** Entries with children get an
-expand/collapse twistie. To keep the hot path clean it is a pure CSS `::before`
+expand/collapse twistie. _(Addendum, 2026-09-29T2304Z: superseded by #43 - the twistie is a real
+codicon node, and its hit test an exact node check.)_ To keep the hot path clean it is a pure CSS `::before`
 on the entry (no per-entry node), rotated via `:has(> .toc-sublist:not(.toc-collapsed))`
 reading the sibling sublist's state; the click is delegated on the panel (one
 listener) and the twistie hit is decided geometrically (`isChevronClick`, an
@@ -860,7 +884,11 @@ recalc over the whole document.
 **Compute the height, never measure it.** The bars have fixed heights in the
 stylesheet (`#breadcrumb` 28px, `.sticky-row` 22px, `box-sizing: border-box`),
 mirrored by `BREADCRUMB_HEIGHT_PX` / `STICKY_ROW_HEIGHT_PX` in `webview.js` (a
-contract test asserts they stay in sync). The stack height is `rows x
+contract test asserts they stay in sync) _(Addendum, 2026-09-29T2304Z: no such test exists at
+`98f7590` - the tests check the JS constants only, the CSS-against-JS test is carried in
+#97.)_ _(Addendum #50: the test exists now - `the bar heights in the stylesheet are the
+constants the stack height is computed from (#36)`; the constants live in
+`src/webview/top-bars/geometry.ts`.)_ The stack height is `rows x
 STICKY_ROW_HEIGHT_PX` - pure arithmetic, so there is **no `getBoundingClientRect`
 in the scroll path**. `--toc-scroll-margin` is set once to the maximum stack height
 (`breadcrumb + MAX_STICKY_ROWS x row + gap`); navigation subtracts the exact offset
@@ -1236,7 +1264,9 @@ parity.
 committed into the repo (sourced from the pinned `morphdom` devDependency), loaded
 via a nonce'd `<script>` before `webview.js` so its global is ready at the first
 render. The webview script is not bundled, so a committed asset is the established
-pattern; the vsix ships without node_modules.
+pattern; the vsix ships without node_modules. _(Addendum: revised by #50 - morphdom comes
+from the npm package, pinned exactly, and is bundled into `dist/webview.js`;
+`media/morphdom.js` and its second `<script>` tag are gone.)_
 
 **Diff like-for-like.** Our render post-processes the HTML client-side (in-page
 anchors become buttons, a fold control is injected on each heading). A naive morph
@@ -1450,7 +1480,7 @@ successful save discards the backup and cancels its timer, and the backup never 
 second. The promise, in the wording of the decision log: "Die Extension schreibt den
 Clipboard-Inhalt nie auf die Platte. Damit VS Code keine Sicherung anlegt, speichert sie
 jede Aenderung sofort in den Speicher; gemessen durch den Waechter-Test
-(`tests/integration/guard/scenario.js`). Ausnahmen: 'Speichern unter' auf ein lokales
+(`tests/integration/guard/scenario.js`, heute `scenario.ts`). Ausnahmen: 'Speichern unter' auf ein lokales
 Ziel ist eine ausdrueckliche Nutzerhandlung. Scheitert das Speichern, kann VS Code eine
 Sicherung anlegen." The content never goes to a log or an error text and is never
 persisted; a page is released once no tab shows it, and on `deactivate`.
@@ -1491,7 +1521,7 @@ re-titles it after every swap - a set title would travel along with the swap and
 precondition on the command, only on its button) for every text diff, ours and foreign;
 it keeps tab position and pin. The command returns silently where it cannot reopen a side,
 so **Swap Diff Sides** checks the tab afterwards and reports a skipped swap. No 1.85
-branch: `engines.vscode` is `^1.100.0` since #84. Its button shows only where VS Code's
+branch: `engines.vscode` is well above it (#52). Its button shows only where VS Code's
 own is hidden (`!activeCompareEditorCanSwap`, false where the left side is read-only, as
 in a Git diff), so a diff never shows two; after a swap it closes other clean tabs of the
 same two sides in the group, since VS Code opens a Git change reopened after a swap in its
@@ -1545,7 +1575,9 @@ writes through to its range). No proposed API, no `diffEditor.revert` with argum
 **Shared primitives moved, not copied.** `CHECKBOX_RE` (from `views.js`) and the table
 reflow (`splitRow` / `isSeparatorRow` / `reflowTable`, from `editing.js`) now live in the
 vscode-free `src/markdown/syntax.js`; `render.js` requires `vscode` only inside
-`shikiTheme`. The pure modules of the clipboard diff reuse the preview's own markdown-it
+`shikiTheme`. _(Addendum, 2026-09-29T2304Z: the table reflow moved on into the table model,
+`src/tables/format.js` (#49); `syntax.js` keeps `CHECKBOX_RE` and `checkboxBoxPos`, and
+the vscode-free markdown-it instance is `src/render/parser.js`.)_ The pure modules of the clipboard diff reuse the preview's own markdown-it
 instance and run under `node --test` without the vscode mock.
 
 **Tests in a real VS Code.** The mock (#21) keeps testing the logic; the promise needs
@@ -1558,7 +1590,7 @@ window. **The guard needs a normal window**: VS Code registers no backup path fo
 extension-development host and keeps its backups in memory there (`main.js`:
 `config.extensionDevelopmentPath || registerWorkspaceBackup(...)`), so a guard in the
 test host alone can never see a backup file - measured: the first mutation run stayed
-green. The guard scenario (`tests/integration/guard/scenario.js`) therefore runs twice:
+green. The guard scenario (`tests/integration/guard/scenario.js`, today `scenario.ts`) therefore runs twice:
 in the test host, where a page left unsaved for 800 ms (the tracker writes after ~1000 ms)
 is the signal, and in a normal window with the packaged extension and a test-only driver
 extension installed into a fresh `--extensions-dir` (instead of `--disable-extensions`,
@@ -1576,10 +1608,649 @@ Rich Markdown Diff exists); deleting VS Code's backup files (private paths); pro
 gutter menus; detecting the clipboard's language (no public API - the candidate takes the
 baseline's); re-serializing Markdown for the style alignment (#1).
 
-## 49. Soft opening and closing: 250 ms open, 167 ms closed, CSS only (#293)
+## 49. Markdown table editing: GFM table model, Enter/Tab/arrows, sort, paste (#86, #90)
+
+Design round of 2026-09-28 with the maintainer (tracking issue #90). The decision log
+of that round follows (German, as written; table pipes inside code spans escaped); the
+notes from the implementation are at the end.
+
+| Feld           | Wert                                                                                                                                            |
+| -------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| Stempel        | 2026-09-28T0011Z                                                                                                                                |
+| Repo / Basis   | ww3d/markdown-workbench, `main` `4221a9f` (0.34.0, VS Code `^1.100.0`)                                                                          |
+| Anlass         | ww3d/markdown-workbench#86                                                                                                                      |
+| Tracking Issue | ww3d/markdown-workbench#90                                                                                                                      |
+| Runde          | Design-Session `design-mw-86`, Entscheider: Maintainer direkt im Chat (Controller `ctrl-markdown-workbench-1` hatte die Runde an ihn abgegeben) |
+| Review-Modus   | `hard v4` (Vorschlag der Session; der Maintainer hat die Runde danach ohne Einwand geschlossen)                                                 |
+
+Ablage im Repo: Das Repo fuehrt keine `docs/decisions/`; der dev-PR traegt den Inhalt als neuen
+Eintrag in `docs/DECISIONS.md` (naechste freie Nummer am Head) ein.
+
+### Rahmen (Maintainer, vor der Runde)
+
+- Gebaut wird nach Claudes Empfehlung und mit allen Claude-Ideen, eigene Umsetzung in
+  `src/editing.js`.
+- Alles in **einem** PR; jeder Punkt ist im Umfang oder ausdruecklich verworfen, mit Grund.
+- Einstellungen fuer alle Features, wo sinnvoll.
+
+### Ausgeraeumte Fehlannahmen
+
+- `splitRow` ist nicht nur fuer Enter unzureichend: Schon heute macht `reflowTable` aus
+  `a \| b` zwei Zellen und verliert beim Schreiben den Schutz (gemessen am Head).
+- Ein `|` in einem Code-Span trennt nach GFM (Spec-Beispiele 199–204) **und** in unserer Preview
+  (markdown-it 15.0.2, gemessen) die Zellen. Ein Parser, der Backticks schuetzt (so `mte-kernel`),
+  saehe eine andere Tabelle als die Preview.
+- markdown-it 15.0.2 erkennt Tabellen ohne Randstriche, in Listenpunkten und in Zitaten (gemessen).
+  Eine Textzeile direkt unter einer Tabelle wird zur Tabellenzeile; Beenden braucht eine Leerzeile.
+- Eine Tabellenzeile ist fuer `onTabKey` heute eine markerlose Zeile: Tab rueckt sie per
+  Spaltenstopp ein (DECISIONS.md #27). Der Tabellen-Zweig muss davor greifen.
+- Learn Markdown 1.0.18 (Quelle aus der VSIX-Sourcemap gelesen): Enter kennt keine Tabellen;
+  Tabellen nur als Distribute/Consolidate/Insert/„Convert to data matrix“ auf einer Markierung;
+  Zerlegung per `split('|')`, Breite per Codepoints mit grobem Emoji-Abzug, keine CJK-Breite.
+- `DocumentPasteEditProvider` ist stabil seit dem Zyklus Januar 2025 (microsoft/vscode#238916,
+  VS Code 1.97); mit `engines.vscode ^1.100.0` aus #84 nutzbar.
+
+### Entscheidungen
+
+#### D1 Grundlage: eigenes Tabellenmodell plus `get-east-asian-width`
+
+- Eigenes Modell in `src/editing.js` (Zerlegung nach GFM, Erkennung wie die Preview, Breite nach
+  Graphemen). Verworfen: alte Zerlegung behalten (erbt den Inhaltsfehler); markdown-it zur Erkennung
+  (keine Zell-Positionen, keine Kopfzeile ohne Trennzeile); `mte-kernel` (schuetzt Backticks
+  gegen GFM, `meaw ^5` veraltet, seit 2020 ohne Release, 600 KB); `string-width` (drei
+  Transitiv-Pakete, `/v`-Regex, Terminal-Semantik).
+- **Abhaengigkeit freigegeben:** `get-east-asian-width` 1.7.0 (MIT, 0 Abhaengigkeiten), nur als
+  Unicode-Breitendaten. Grund: ersetzt die einzige Liste, die sonst selbst gepflegt veralten wuerde.
+- Festlegungen: (1) Erkennung wie die Preview, Tipp-Ausnahme fuer eine mit `|` beginnende Zeile
+  ohne Trennzeile; (2) `\|` bleibt Inhalt, ungeschuetzter `|` im Code-Span trennt, keine stille
+  Korrektur; (3) Breite: East-Asian Wide/Fullwidth und Emoji 2, kombinierende Zeichen 0,
+  Ambiguous 1; (4) Stil bleibt: randlos bleibt randlos, Ausrichtungs-Doppelpunkte, Einrueckung,
+  Listen-Einrueckung und `>` bleiben.
+- Abheben: Ausrichten aendert nur Leerzeichen und Strichzahl der Trennzeile, mit Zufalls-Test unter
+  festem Seed; dieselbe Tabelle wie die Preview; korrekte Breite bei CJK/Emoji.
+- Architektur-Abgleich: `docs/ARCHITECTURE.md` § „Editing features (editing.js)“.
+
+#### D2 Enter
+
+| #   | Fall                                               | Entscheidung                                                                                            |
+| --- | -------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
+| E1  | Enter in einer Datenzeile                          | neue leere Zeile darunter, gleiche Spaltenzahl, Cursor in die erste Zelle; die Zeile wird nicht geteilt |
+| E2  | Enter vor dem ersten Inhalt (Praefix, erster `\|`) | neue leere Zeile darueber                                                                               |
+| E3  | Enter in der Kopfzeile mit Trennzeile              | neue Zeile direkt unter der Trennzeile                                                                  |
+| E4  | Enter in der Kopfzeile ohne Trennzeile             | Trennzeile plus leere Datenzeile, Cursor in deren erste Zelle                                           |
+| E5  | Enter in der Trennzeile                            | wie E3                                                                                                  |
+| E6  | Enter in der letzten, ganz leeren Zeile            | Zeile wird Leerzeile, Praefix (`>`, Einrueckung) bleibt                                                 |
+| E7  | leere Zeile mitten in der Tabelle                  | wie E1                                                                                                  |
+| E8  | nach Enter                                         | Tabelle ausrichten; Enter plus Ausrichten ist ein Undo-Schritt; nur geaenderte Bereiche werden ersetzt  |
+| E9  | mehrere Cursor oder Markierung                     | normales Enter                                                                                          |
+| E10 | Codeblock, Frontmatter                             | kein Tabellen-Zweig                                                                                     |
+
+Verworfen: Sprung in dieselbe Spalte (org/Obsidian) als Vorgabe — bleibt als Einstellung
+(`enterBehavior`); Zelle am Cursor teilen; Stil „kompakt bleibt kompakt“ automatisch erkennen.
+Abheben: ein Undo-Schritt samt Ausrichten; Shift+Enter in einer Zelle fuegt `<br>` ein; Beenden
+und Einfuegen richtig in Zitaten und Listen.
+
+#### D3 Tab, Shift+Tab, Pfeile
+
+| #   | Fall                                 | Entscheidung                                                                                                                                                                                                                |
+| --- | ------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| T1  | Tab                                  | naechste Zelle, Inhalt markiert; leere Zelle: Cursor hinein                                                                                                                                                                 |
+| T2  | Tab in der letzten Zelle einer Zeile | erste Zelle der naechsten Zeile, Trennzeile uebersprungen                                                                                                                                                                   |
+| T3  | Tab in der allerletzten Zelle        | neue Zeile wie E1                                                                                                                                                                                                           |
+| T4  | Shift+Tab                            | vorherige Zelle markiert; erste Zelle: letzte Zelle der Vorzeile; erste Kopfzelle: nichts; nie ausruecken                                                                                                                   |
+| T5  | Ausrichten bei Tab/Shift+Tab         | ja, ein Undo-Schritt; schon ausgerichtet: kein Undo-Schritt                                                                                                                                                                 |
+| T6  | Zeile mit zu wenigen Zellen          | wird beim Ausrichten aufgefuellt                                                                                                                                                                                            |
+| T7  | Cursor vor dem ersten `\|`           | Tab springt in die erste Zelle                                                                                                                                                                                              |
+| T8  | Markierung ueber mehrere Zeilen      | unveraendert: Block-Einrueckung (DECISIONS.md #27)                                                                                                                                                                          |
+| T9  | Pfeil hoch/runter                    | dieselbe Zelle der Nachbarzeile, gleiche Stelle (sonst Zellende), Trennzeile uebersprungen; normaler Pfeil am Tabellenrand, mit Markierung, mehreren Cursorn, offener Vorschlagsliste oder `editor.wordWrap` ungleich `off` |
+| T10 | Kontext                              | Kontext-Schluessel `markdownWorkbench.inTable`, nur bei Selektionswechsel berechnet und nur bei Wechsel gesetzt; die Pfeil-Bindungen haengen daran                                                                          |
+
+Verworfen: Pfeile generell ueber die Extension leiten (Latenz bei jedem Pfeil). Abheben: keine
+Tastenkonflikte (nur in Tabellen, nie bei Snippet/Vorschlagsliste); Pfeil bleibt in der Zelle auch
+bei CJK/Emoji; Tab markiert zum Ueberschreiben.
+
+#### D4 Kandidaten aus #86
+
+| #   | Entscheidung                                                                                                                                                                                                                                                                                               | Verworfen, mit Grund                                                                                         |
+| --- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
+| K1  | Ausrichten waehlt consolidate, wenn die breiteste ausgerichtete Zeile (samt Praefix, in Anzeigebreite) `maxAlignedWidth` (Vorgabe 100, 0 = aus) ueberschreitet; die Befehle Distribute/Consolidate bleiben unbedingt                                                                                       | feste Grenze ohne Einstellung                                                                                |
+| K2  | `\|` + Tab: Zeile, die mit `\|` beginnt und keine Tabelle ist, bekommt Zellende und neue Zelle; Enter danach wie E4                                                                                                                                                                                        | —                                                                                                            |
+| K3  | Code Action „Spalte rechtsbuendig ausrichten“ fuer Spalten ohne Ausrichtung mit nur Zahlen, setzt `--:`                                                                                                                                                                                                    | automatisch: aendert die Darstellung, bricht die Invariante aus D1                                           |
+| K4  | Preview: Sortier-Knopf beim Ueberfahren des Spaltenkopfs, auf-/absteigend; neue Nachricht `sortTable` an den Host; Host sortiert die Datenzeilen der Quelle (numerisch, stabil) in einem Undo-Schritt; veraltete Dokumentversion wird ignoriert. Dazu Editor-Befehl „Tabelle nach dieser Spalte sortieren“ | nur die Anzeige sortieren (bricht die aufsteigenden `data-line`, Scroll-Sync); Klick auf die ganze Kopfzelle |
+| K5  | Neue Zeile (E1, T3) uebernimmt Checkbox-Spalten: Zelle nur `[ ]`/`[x]` → neue Zeile `[ ]`                                                                                                                                                                                                                  | Mehrfachauswahl hier bauen (bleibt #56)                                                                      |
+
+Nachzuege: `docs/ARCHITECTURE.md` § „Message protocol“ (`sortTable`), `package.json`
+(Einstellung K1, Befehl K4). Abheben: Sortieren per Klick zurueck in die Quelle; Vorschlag statt
+Bevormundung; Checkbox-Spalten laufen mit.
+
+#### D5 Einstellungen und weitere Ideen
+
+Einstellungen unter `markdownWorkbench.tables.*`, Vorgabe = das entschiedene Verhalten, defensive
+Rueckfaelle wie DECISIONS.md #17, Schalter an Tastenbelegungen per `when`-Klausel:
+
+| Einstellung           | Vorgabe                        | fuer                                       |
+| --------------------- | ------------------------------ | ------------------------------------------ |
+| `enabled`             | `true`                         | Hauptschalter Enter/Tab/Pfeile in Tabellen |
+| `enterBehavior`       | `newRow` (`nextRowSameColumn`) | E1                                         |
+| `tabSelectsCell`      | `true`                         | T1                                         |
+| `tabAddsRow`          | `true`                         | T3                                         |
+| `arrowNavigation`     | `true`                         | T9                                         |
+| `autoAlign`           | `true`                         | E8, T5                                     |
+| `maxAlignedWidth`     | `100` (0 = aus)                | K1                                         |
+| `ambiguousWidth`      | `narrow` (`wide`)              | D1                                         |
+| `cellLineBreak`       | `<br>` (leer = aus)            | Shift+Enter                                |
+| `createFromPipe`      | `true`                         | K2                                         |
+| `continueCheckboxes`  | `true`                         | K5                                         |
+| `suggestNumericAlign` | `true`                         | K3                                         |
+| `previewSort`         | `true`                         | K4, reist mit der `config`-Nachricht       |
+| `pasteAsTable`        | `true`                         | X1                                         |
+| `validate`            | `true`                         | X3                                         |
+
+Verworfen: eine Einstellung je Randfall E2–E7.
+
+| #   | Idee                                                                                                                                    | Entscheidung |
+| --- | --------------------------------------------------------------------------------------------------------------------------------------- | ------------ |
+| X1  | CSV/TSV einfuegen als Markdown-Tabelle (`DocumentPasteEditProvider`), ausgerichtet, `\|` im Inhalt wird \\\|                            | bauen        |
+| X2  | Spalte links/rechts einfuegen, loeschen, nach links/rechts verschieben; als Befehle und im Alt+M-Menue                                  | bauen        |
+| X3  | Diagnose fuer Zellen jenseits der Kopfbreite (GFM zeigt sie still nicht an, Spec-Beispiel 204), Quick Fix „Spalte zum Kopf hinzufuegen“ | bauen        |
+
+Abheben: Umsteiger-Modus per `enterBehavior`; Warnung vor still verlorenen Zellen; Einfuegen aus
+Excel mit geschuetzten `|`.
+
+### Nicht in diesem Design
+
+- Mehrfachauswahl von Tabellen-Checkboxen in der Preview: ww3d/markdown-workbench#56.
+- „Convert table to data matrix“ (Learn Markdown): Abgleich in ww3d/markdown-workbench#4.
+
+### Konstellation
+
+- ww3d/markdown-workbench#84 ist gemerged (`4221a9f`): pnpm, Node 26, markdown-it 15.0.2,
+  `engines.vscode ^1.100.0`, Version 0.34.0. Dieser PR baut darauf auf und setzt 0.35.0.
+- Parallel laeuft die Design-Runde zu ww3d/markdown-workbench#82 (neues Modul `src/diff.js`); beide
+  koennen dieselbe naechste `DECISIONS.md`-Nummer beanspruchen — am Head die naechste freie nehmen.
+
+### Nachtraege aus der Umsetzung
+
+- **Ort im Code (Controller, 2026-09-28, auf #90):** D1 heisst "eigener Code statt
+  Bibliothek", nicht "in `src/editing.js`". Das Tabellenmodell und die Tabellen-Features
+  stehen im Fachordner `src/tables/` (reine Module ohne `vscode`-Import, wo moeglich:
+  `row.js`, `blocks.js`, `detect.js`, `width.js`, `format.js`, `grid-ops.js`,
+  `sort.js`, `csv.js`), `src/editing/` ruft nur die Zweige auf. Weil der PR
+  `src/editing.js` anfasst, wurde es vorher nach Fach in `src/editing/` aufgeteilt
+  (Grenze 300 Zeilen je Einheit); ebenso `src/render.js` und
+  `src/views.js`.
+- **Randlose Zeile mit Listen-Anfang:** Beim Ausrichten einer randlosen Tabelle wuerde
+  eine erste Zelle wie `*` oder `1.` mit Fuellleerzeichen zu `* | x`, und markdown-it
+  laese die Zeile als Listenpunkt - die Tabelle waere dort zu Ende. Solche Zeilen behalten
+  die erste Zelle direkt am Strich (`*| x`); gefunden vom Zufalls-Test der
+  Inhalts-Invariante.
+- **T9 und Zeilenumbruch:** Pfeil hoch/runter in der Zelle laeuft nur mit
+  `editor.wordWrap: off` (sprachbezogen gelesen). Ob VS Code fuer Markdown standardmaessig
+  umbricht, ist nicht belegt; `markdown-basics` setzt es nicht.
+- **Dokumentversion fuer `sortTable`:** Die `render`-Nachricht traegt jetzt die
+  Dokumentversion; die Preview schickt sie mit, der Host verwirft einen Klick auf einen
+  veralteten Stand.
+- **Tabellen-Zeilen dieses Eintrags:** `|` in Code-Spans der uebernommenen Tabellen ist als `\|`
+  geschuetzt - ungeschuetzt trennt er die Zelle (D1), die Zeilen waeren zerbrochen. In X1 steht
+  der zweite Code-Span (`\|`) ohne Backticks als `\\\|`: als Code-Span `` `\\|` `` zeigte die
+  Preview zwar `\|`, Prettier liest `\\` aber als geschuetzten Backslash und trennt die Zelle.
+- **D1, Nachtrag - Erkennung per markdown-it-Block-Parse** (Entscheid des Controllers vom
+  2026-09-28T0312Z auf ww3d/markdown-workbench#91): Welche Zeilen Tabellenzeilen sind und wo
+  ihr Inhalt beginnt, liefert ein Block-Parse mit der markdown-it-Instanz der Preview
+  (`src/render/parser.js`, je Dokumentversion zwischengespeichert); die Zellen mit Positionen
+  und die getippte Kopfzeile (eine Absatz-Zeile, deren Inhalt mit `|` beginnt) bleiben
+  eigener Code. Das dreht die Verwerfung in D1: Deren Gruende (keine Zellpositionen, keine
+  Kopfzeile ohne Trennzeile) gelten fuer diesen Teil nicht, und die Nachbildung der
+  Preview-Erkennung von Hand hielt nicht dicht - nach zwei Nachbesserungen wichen im
+  Differenz-Fuzz noch 502 von 20 000 Dokumenten (Reviewer) bzw. 53-82 je Seed ab (Listen,
+  Zitate, HTML-Bloecke, Einrueckung). Preis: ein Parse je Aenderung (bei 5000 Tabellenzeilen
+  rund 40 ms), Tippen in einer Zelle behaelt den Zwischenspeicher. Tippen auf einer anderen
+  Zeile mit `|` (Prosa, Code-Span, Shell-Pipe) wuerde den Kontext-Schluessel je Taste einen
+  Parse kosten (20 000 Zeilen: 18 ms); er wird dort erst nach einer Tipp-Pause von 400 ms
+  neu gesetzt - laenger als der Abstand zweier Tasten beim normalen Tippen (80-300 ms) -,
+  ein veralteter Schluessel ist harmlos (die Pfeile fallen auf die normale Bewegung zurueck),
+  und ein Editor-Wechsel verwirft das wartende Setzen. E4 schreibt nur, wo der Block-Parse danach eine Tabelle sieht. Zeilen
+  und Zellen werden wie in markdown-it mit `trim()` gekuerzt, also auch um NBSP und U+3000;
+  beim Ausrichten wird solcher Leerraum am Zellrand zu Leerzeichen. Geprueft gegen die
+  Preview-Instanz: die Tests in `tests/tables/detect.test.js` (Korpus, Listen und Zitate,
+  HTML-Bloecke, Zufallsdokumente mit festen Seeds).
+- **Distribute/Consolidate mit Auswahl** (Review-Runde 1 auf #91, F1, Entscheid des
+  Controllers): Mit einer Auswahl richten die Befehle jede Tabelle aus, die die Auswahl
+  beruehrt, sonst die Tabelle am Cursor - in einem Undo-Schritt. Verworfen: das fruehere
+  Ausrichten nach Zeilenbereich (dann saehe der Editor eine andere Tabelle als die Preview).
+- **Enter im Zitat-Praefix der Kopfzeile:** fuegt darueber eine Zeile mit dem Praefix ein,
+  statt das Zitat zu teilen und den Kopf aus der Tabelle zu schieben.
+- **Ein Tabellen-Reflow** (Nachzug nach ww3d/markdown-workbench#89, Anordnung des Controllers auf
+  #90): #48 hatte den alten Reflow (`splitRow` / `isSeparatorRow` / `reflowTable`) nach
+  `src/markdown/syntax.js` verlegt, dieser Eintrag ersetzt ihn durch das Tabellenmodell. Die eine
+  Funktion ist jetzt `reflowTable` in `src/tables/format.js`; Distribute/Consolidate und die
+  Stil-Angleichung des Clipboard-Diffs rufen beide sie, `syntax.js` behaelt nur `CHECKBOX_RE`.
+  _(Nachtrag 2026-09-29T2304Z: Distribute/Consolidate rufen nicht `reflowTable`,
+  sondern je Tabelle `toGrid`/`formatGrid` (`reflowTableCommand`), nur die Stil-Angleichung
+  ruft `reflowTable`; `syntax.js` behaelt ausserdem `checkboxBoxPos`.)_ Die
+  markdown-it-Instanz ohne `vscode`, die #48 ueber ein spaetes `require` in `render.js` erreichte,
+  ist hier `src/render/parser.js`.
+- **Version nach den Nachzuegen:** 0.36.0. Die 0.35.0 unter "Konstellation" ist der Stand der
+  Design-Runde; 0.35.0 traegt ww3d/markdown-workbench#89, 0.35.1 den Fix
+  ww3d/markdown-workbench#100, beide stehen im `CHANGELOG.md` als eigene Abschnitte unter 0.36.0.
+
+## 50. TypeScript 7 and a bundled webview split into modules (#2, #92)
+
+Design round of 2026-09-28 (tracking issue #92, untested statements in its sub-issue #97). The
+decision log of that round follows (German, as written; its title dropped and its headings
+moved two levels down to fit this file); the notes from the implementation are at the end.
+It revises #7 ("no build step for the view"), #21 (the entry-export trap), the vendor part of
+#46 and the scroll part of #34; each carries an addendum.
+
+| Feld           | Wert                                                                                                                                                                            |
+| -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Stempel        | 2026-09-28T0946Z                                                                                                                                                                |
+| Repo / Basis   | ww3d/markdown-workbench, `main` nach dem Merge von ww3d/markdown-workbench#89 und #91 (bei Niederschrift `4221a9f`, 0.34.0; Fakten von den PR-Heads `88f52ff` / `20ea905`)      |
+| Anlass         | Entscheid des Maintainers vom 2026-09-28T0926Z plus Nachtrag 0927Z auf ww3d/markdown-workbench#90; ww3d/markdown-workbench#2                                                    |
+| Tracking Issue | ww3d/markdown-workbench#92                                                                                                                                                      |
+| Runde          | Design-Session `design-mw-ts7`; Entscheider: Controller `ctrl-markdown-workbench-3`; Vorlage `design/ts7-webview/2026-09-28T0934Z-design-round.md` (volle Form je Entscheidung) |
+| Review-Modus   | `hard v4`                                                                                                                                                                       |
+
+Ablage im Repo: Das Repo fuehrt keine `docs/decisions/`; der dev-PR traegt den Inhalt als neuen
+Eintrag in `docs/DECISIONS.md` (naechste freie Nummer am Head) ein.
+
+### Rahmen (Maintainer, vor der Runde)
+
+- Ladeweg der Webview: eigener tsdown-Eintrag nach `dist/`, alles sauber aufgeteilt, ein Script-Tag mit
+  Nonce.
+- TypeScript 7 fuer die Webview-Module und den Rest von `src/` (ww3d/markdown-workbench#2) in
+  **demselben** PR, ausdruecklich statt der vom Controller empfohlenen zwei PRs. `tsc` 7 prueft nur
+  Typen; uebersetzt wird vom Bundler bzw. beim Test durch Node.
+- Dauerfreigabe: alle Abhaengigkeiten auf neuestem Stand; ein Major-Sprung bleibt eigener Commit mit
+  eigenem Testlauf.
+- Schnell, sauber, Stand der Technik; messbare Leistungsziele mit Benchmark.
+- Start erst auf `main` nach dem Merge von ww3d/markdown-workbench#89 und #91.
+
+### Ausgeraeumte Fehlannahmen
+
+- ww3d/markdown-workbench#2 (2026-06) nennt Node 22, `tsx` und "CI unveraendert" — ueberholt: Node 26
+  entfernt Typen ohne Flag, ein Loader ist nicht noetig.
+- "Ein Script-Tag" gilt heute nicht: `getWebviewHtml` laedt zwei (`media/morphdom.js` vor
+  `media/webview.js`, `docs/DECISIONS.md` #46).
+- Der Tab-Wechsel laedt die Webview nicht neu (`retainContextWhenHidden: true` an beiden
+  Panel-Stellen, idempotenter Render `docs/DECISIONS.md` #45); ein Nachlade-Teil fuer schnelleren
+  Start braechte dort nichts.
+- Es gibt keine Messung zu Webview-Start, Aktivierung, Bundle-Groesse oder Typpruefung; `bench/`
+  misst Scroll, Fold, Render (und auf den PR-Branches Anker und Tabellen), ausdruecklich nicht als Gate.
+- `@types/vscode` "latest" (1.138.0) wuerde gegen APIs pruefen, die `engines.vscode ^1.100.0` nicht
+  zusichert.
+
+### Entscheidungen
+
+#### D1 Aufbau und Build der Webview
+
+- Fachordner `src/webview/` mit Unterordnern je vorhandenem Abschnitt (Scroll-Sync, Minimap, Folding,
+  Scroll-Spy, TOC, Breadcrumb/Sticky, Tabellen-Sortierknopf); Namen der Unterordner legt der dev nach
+  den Abschnitten fest und nennt sie im PR.
+- CSS neben dem Code, vom Modul importiert; `@tsdown/css` zieht es zu `dist/webview.css`.
+- Ein IIFE-Bundle `dist/webview.js`, keine Nachlade-Teile, ein Script-Tag mit Nonce.
+- morphdom aus dem npm-Paket eingebuendelt; `media/morphdom.js` und das zweite Script-Tag entfallen.
+- Tests importieren die Module direkt (kein `new Function`, keine String-Ersetzung von
+  `acquireVsCodeApi`); dazu ein Smoke-Test, der das gebaute `dist/webview.js` im DOM-Mock startet.
+- `localResourceRoots` auf `dist/` plus `media/`; CSP inhaltlich wie heute (`docs/DECISIONS.md` #22).
+- Freigegebene neue Namen: `src/webview/`, `dist/webview.js`, `dist/webview.css`, Paket
+  `@tsdown/css`.
+- Verworfen: CSS als eigener Baum mit `@import`-Einstieg (trennt Zusammengehoeriges); ESM-Script
+  (`type="module"`, kein Gewinn bei einem Bundle); Nachlade-Teile (widerspricht einem Tag, kein Gewinn
+  bei `retainContextWhenHidden`); morphdom-Kopie behalten (zweites Tag, Version von Hand).
+- Architektur-Abgleich: `docs/ARCHITECTURE.md` § "Module layout" und § "Webview loading";
+  revidiert `docs/DECISIONS.md` #7 ("no build step for the view") und den Vendor-Teil von #46;
+  #23 (Schnitt entlang vorhandener Funktionen) gilt weiter.
+
+#### D2 Form der TypeScript-7-Umstellung
+
+- ESM-Quellen (`"type": "module"`, `import`/`export`, `.ts`-Endungen in relativen Imports); CJS nur
+  aus dem Bundler (`dist/extension.cjs`). Der Bundle-Smoke bleibt und belegt, dass die Rolldown-Falle
+  aus `docs/DECISIONS.md` #21 nicht mehr greift.
+- `tsconfig.base.json` nach dem Overlay fuer TypeScript; zwei Pruefbereiche: Host mit
+  Node-Typen ohne DOM, Webview mit DOM ohne Node-Typen; das Protokoll lesen beide.
+- `@types/vscode` 1.100.0 (passend zu `engines.vscode`), Grund an der Pin-Stelle; `@types/node`
+  26.x.
+- Tests als `*.test.ts` unter `node --test`, Coverage mit c8; Attrappen mit Typen an den Grenzen,
+  kein `as T` als Ausweg.
+- Commit-Schnitt: Werkzeug (tsconfig, `typecheck`, Biome-Regeln des Overlays) → ESM-Umstellung → je
+  Fachordner `.js`→`.ts` mit Typen → Webview-Schnitt (D1) → Messung (D3); jeder Schritt gruen.
+- Verworfen: JSDoc + `@ts-check` als Zwischenschritt; zwei PRs (Maintainer).
+- Architektur-Abgleich: `docs/ARCHITECTURE.md`
+  § "Module layout", `docs/DECISIONS.md` #7 und #21, `CONTRIBUTING.md`, `build.ps1`.
+
+#### D3 Leistungsziele und Benchmark
+
+- Groesse als hartes Gate im Gate-Lauf (eigenes kleines Skript, gzip-Bytes, kein neues Paket).
+- Zeiten als Benchmark mit Zielwert, nicht als Gate (`bench/README.md`; Praxis aus #89); Median aus 21
+  Laeufen; "vorher" auf dem Basis-Head vor dem ersten Commit, "nachher" auf dem PR-Head, beides im
+  PR-Body.
+- Ziele:
+
+| Nr. | Messgroesse                                                                       | Ziel                                                         | Art       |
+| --- | --------------------------------------------------------------------------------- | ------------------------------------------------------------ | --------- |
+| P1  | Webview-Auslieferung gz, JS + CSS (am `4221a9f`: 41 418 B inkl. morphdom)         | ≤ 28 000 B                                                   | Gate      |
+| P2  | `dist/extension.cjs` gz                                                           | ≤ Basis + 2 %                                                | Gate      |
+| P3  | Webview-Start: HTML gesetzt bis erster Render sichtbar (CDP-Harness, 400 Bloecke) | ≤ Basis, Ziel −15 %                                          | Benchmark |
+| P4  | Update: morphdom-Edit (`bench/render-bench.js`)                                   | ≤ Basis + 5 %                                                | Benchmark |
+| P5  | Typpruefung `tsc` 7, ganzes Repo, kalt                                            | ≤ 2 s und ≥ 5× schneller als TypeScript 6 auf demselben Baum | Benchmark |
+| P6  | Testlauf `node --test` gesamt                                                     | ≤ Basis + 10 %                                               | Benchmark |
+| P7  | Aktivierung bis `ready` im Bundle-Smoke                                           | ≤ Basis + 5 %                                                | Benchmark |
+| P8  | VS-Code-Neustart bis Inhalt sichtbar (Sofort-Stand, D4-2)                         | Inhalt vor dem ersten Host-Render sichtbar; Zeit gemessen    | Benchmark |
+
+- P1 wird gemessen, nicht gesenkt: ist die Grenze nicht erreichbar, meldet der dev das mit Messwert.
+- Verworfen: Zeit als hartes Gate (flackert, widerspricht `bench/README.md`); `size-limit`
+  (Abhaengigkeit fuer 20 Zeilen).
+
+#### D4 Alleinstellungsmerkmale
+
+1. **Typisiertes Nachrichtenprotokoll** `src/webview/protocol.ts` (Name freigegeben): eine Union aller
+   Nachrichten beider Richtungen, beide Seiten importieren sie; kein Laufzeitcode.
+2. **Sofort-Stand nach VS-Code-Neustart:** die Webview legt das zuletzt gerenderte HTML samt
+   Scroll-Stelle in `setState`, zeigt es beim Wiederherstellen sofort und ersetzt es beim ersten
+   echten Render. Feste Obergrenze fuer den State, mit Test fuer beide Seiten der Grenze; darueber
+   kein Sofort-Stand.
+3. Groessen-Gate (D3).
+
+- Verworfen: Nachlade-Teile; Nutzer-Befehl "Preview Performance" (Nische, doppelt zu `bench/`).
+- Abheben: nach einem Neustart sofort da; Host und Webview koennen nicht aneinander vorbei reden;
+  jede Groessenzunahme faellt im Gate auf — bei keinem Vergleichsprojekt gefunden (GitLens, Markdown
+  Preview Enhanced, Foam, VS-Code-Preview; "nicht gefunden", kein Gegenbeleg).
+
+#### D5 Review-Modus und Zuschnitt
+
+- `hard v4`; Commit-Schnitt nach D2.
+
+### Vorab-Klaerung durch den dev
+
+Nicht nachgelesen in der Runde; der dev klaert sie zuerst und meldet, falls einer den Plan kippt:
+
+- `tsc` 7.0 mit Projekt-Referenzen (`-b`), sonst zwei `tsc -p`-Aufrufe.
+- `url()` auf `media/codicon.ttf` durch `@tsdown/css`.
+- Groessengrenze von `vscode.setState` in Webviews (setzt die Obergrenze aus D4-2).
+
+### Nicht in diesem Design
+
+- Strengere CSP (`docs/DECISIONS.md` #22, bleibt aus).
+
+### Konstellation
+
+- ww3d/markdown-workbench#89 (Clipboard-Diff, `src/clipboard-diff/`,
+  Integrationstests mit `@vscode/test-electron`) und #91 (Tabellen-Editing, `src/{editing,render,
+tables,views}/`) sind vor dem Start gemergt; beide aendern `media/webview.js`/`.css`.
+- Offene Punkte aus #90, die nach dem Merge von #89 noch an #91 haengen (Reflow-Zusammenfuehrung,
+  `src/`-Ausnahme der Ordnerregeln), gehoeren nicht zu diesem Design.
+
+### Nachtraege der Umsetzung
+
+**Entscheide des Maintainers** (im Chat an den Controller, nachgetragen als Kommentare auf #92):
+
+- **Start auf dem Kopf von #91** (2026-09-29T2248Z): Die Umstellung beginnt sofort auf `98f7590` (Head von
+  ww3d/markdown-workbench#91) statt auf `main` nach beiden Merges; der PR zielt zuerst auf den Branch von #91. Hebt "Start erst auf `main`" im
+  Rahmen oben auf.
+- **Atlas-nah, mit Abgleich** (2026-09-29T2254Z): Wo der Decision-Log die Form offen laesst, gilt die Form von
+  ww3d/atlas. Alle Ausgabe- und Zwischenpfade kommen aus `eng/layout.ts` (Umsetzungsentscheide unten); der
+  PR-Body gleicht Ausgabe-Layout, Wurzelskripte, Versionierung, reproduzierbare Pakete und Pflichtangaben je
+  Punkt mit Atlas ab.
+- **Nichts kuerzen** (2026-09-29T2256Z): nichts auslagern, verschieben oder senken; eine Luecke mit bekanntem
+  Fix in einer Datei, die dieser PR aendert, wird hier gefixt. Darum traegt der PR alle Punkte aus
+  ww3d/markdown-workbench#97 (ungetestete Aussagen, darunter die 44 `[teilweise #97]`-Marker in
+  `docs/ARCHITECTURE.md`); eine verfehlte Zielgroesse wird mit Messwert gemeldet, nicht gesenkt.
+- **Vier Zusatzpunkte** (2026-09-29T2303Z): (1) Neustart ohne neues Rendern - der Webview-State traegt
+  `BUILD_ID` und einen Schluessel, der Host rendert bei Gleichstand nicht und schickt nur die Dokumentversion
+  (neue Nachricht `version`); (2) Ladezeit-Benchmark vom Skriptbeginn bis `ready`; (3) Groessen-Gate
+  zusaetzlich auf die ungepackten Bytes von `dist/webview.js` und `dist/webview.css` (aendert D3), Grenze nicht
+  hoeher als der Wert nach dem Umbau; (4) feste CSS-Zielversion auf die Chromium-Version des Mindest-VS-Code.
+  Nicht aufgenommen: Block-Delta, Entprellen beim Tippen, Abloesung von `retainContextWhenHidden`;
+  `content-visibility: auto` bleibt verworfen (#47).
+- **`happy-dom` fuer den Webview-Smoke** (2026-09-29T2324Z, auf Frage zum Smoke-Test): neue devDependency
+  `happy-dom` 20.14.5 (MIT, exakt gepinnt, Registry-Stand des Tages), nur fuer `scripts/webview-smoke.ts`,
+  nicht im `.vsix`. Grund: die DOM-Attrappe der Unit-Tests parst kein HTML, ein Smoke darin zeigte nichts.
+  Verworfen: (B) Headless-Chrome ueber den Bench-Harness - Chrome auf jeder Gate-Maschine noetig, Suchpfade
+  unter Windows fehlen, flackeranfaellig; (C) die DOM-Attrappe um einen HTML-Parser erweitern - gross und
+  fehleranfaellig.
+- **Testumbenennung** (Entscheid des Controllers, #97): `the breadcrumb reserves body top padding from its
+measured height` heisst jetzt `the breadcrumb reserves body top padding from its computed height` - die
+  Hoehe ist seit #36 berechnet. Einzige gewollte Differenz im Namensabgleich der Webview-Tests.
+
+**Umsetzungsentscheide** (dev, mit Grund):
+
+- **ESM vor `typecheck`.** Der Commit-Schnitt aus D2 (erst Werkzeug, dann ESM) ist getauscht: unter
+  `module: nodenext` liest `tsc` eine `.ts`-Datei ohne `"type": "module"` als CommonJS und lehnt ihre
+  `import`/`export` ab (TS1295). Die ESM-Umstellung ging darum voraus.
+- **`tsc -b` mit vier Pruefbereichen** unter `tsconfig.json`: Host (`tsconfig.host.json`, Node-Typen, kein DOM,
+  liest `src/webview/protocol.ts` mit), Webview (`tsconfig.webview.json`, DOM, keine Node-Typen), Tests
+  (`tsconfig.tests.json`, DOM und Node - Tests laden beide Seiten) und Werkzeug (`tsconfig.tools.json`:
+  `tsdown.config.ts`, `eng/`, `scripts/`, `bench/`). Projekt-Referenzen statt mehrerer `tsc -p` (Vorab-Klaerung
+  1: `tsc` 7.0 kann `-b` mit `noEmit`). Die Build-Info liegt unter `artifacts/obj/`.
+- **`skipLibCheck` und lokale Shims.** Zwei Fremd-Typen sind kaputt: `markdown-it-front-matter` 0.2.4 importiert
+  `markdown-it/lib`, das markdown-it 15 nicht mehr exportiert (`src/render/markdown-it-lib.d.ts`), und die
+  Shiki-Typen nennen `WebAssembly`, das `@types/node` nicht deklariert (`src/render/shiki-webassembly.d.ts`).
+  Dazu `src/webview/page/stylesheets.d.ts` (CSS-Importe der Module) und `src/webview/render/morphdom.d.ts`
+  (Default-Export unter `nodenext`). `skipLibCheck` stand zuerst aus; es ist an, weil jeder Pruefbereich die
+  Deklarationen von Node, VS Code und DOM neu pruefte und das die kalte Typpruefung verdoppelte (P5). Die
+  eigenen Quellen bleiben voll geprueft, die Shims decken die kaputten Fremd-Typen.
+- **Waechter statt `!`.** `noUncheckedIndexedAccess` macht jeden Index-Zugriff `T | undefined`; wo der Wert
+  durch den Ablauf sicher da ist, steht ein Waechter mit Fruehausstieg oder `?? ''`, kein `!` - der ist derselbe
+  Ausweg wie `as T`. Preis: tote Zweige senken die Zweig-Coverage; die Schwellen bleiben unveraendert.
+- **`module.registerHooks` und `?gen=N` fuer frische Modulgraphen.** Die `vscode`-Attrappe ist ein virtuelles
+  Modul, dessen Named-Exports aus der beim Laden installierten Attrappe entstehen (`tests/helpers/vscode-hooks.ts`,
+  geladen ueber `node --import ./tests/helpers/setup.ts`); jede `src/`-URL traegt eine Generation, `loadFresh` erhoeht
+  sie und bekommt einen frischen Graphen mit eigenem Modulzustand. Verworfen: `mock.module()` (Stufe "Early
+  development", braucht ein Stub-Paket, liefert keinen frischen Graphen) und `module.register()` (seit Node 26
+  abgekuendigt).
+- **Integrationssuite als Bundle.** Das Mindest-VS-Code 1.100 laeuft auf Node 20.19 (Electron 34) ohne
+  Type-Stripping und laedt keine `.ts`-Datei; Suite und Treiber-Extension baut `tests/integration/tsdown.config.ts`
+  vor dem Lauf zu CJS nach `artifacts/obj/integration`, die Faelle stehen in einer statischen Liste.
+  _(Addendum: the minimum is 1.150 since #52; its Node strips types, the bundle stays.)_
+- **Shiki per `import()`.** `initHighlighter` laedt Shiki dynamisch; Rolldown legt den Kern in einen eigenen
+  Lazy-Chunk. `dist/extension.cjs` sinkt dadurch von 154 572 auf rund 75 600 B gzip. Shiki laedt im Hintergrund
+  direkt nach `activate`; der Gewinn ist die Zeit bis zum ersten Render (P7), nicht die Zeit bis zum ersten
+  hervorgehobenen Render.
+- **P2 misst den mit `extension.cjs` geladenen Host-Code** (Abweichung von D3, Entscheid des Controllers
+  `ctrl-markdown-workbench-5` vom 2026-09-30): `dist/extension.cjs` plus jede Datei, die es direkt per `require`
+  laedt, aus dem Bundle gelesen (`hostFiles` in `scripts/size-gate.ts`), Grenze unveraendert 157 663 B. Nur
+  `extension.cjs` haette nach dem `import()` von Shiki eine Luecke gemessen, die der Umbau selbst schafft;
+  Grammatik- und Theme-Chunks bleiben aussen vor wie an der Basis.
+- **`sideEffects` mit `./src/render/index.ts`.** Das Barrel registriert beim Laden den Shiki-Fence-Renderer; mit
+  nur `"*.css"` liess Rolldown es weg, und das Bundle haette still nur Klartext-Code gerendert (der Bundle-Smoke
+  fing es: 0 von 18 Sprachen). `./src/webview/main.ts` steht aus demselben Grund darin: der Bench-Einstieg
+  importiert es nur fuer seine Seiteneffekte.
+- **`eng/layout.ts`** ist die eine Stelle aller Ausgabepfade (Atlas-Namen unter `artifacts/`: `packages`,
+  `TestResults`, `obj`, `tmp`, `toolset`); `dist/` bleibt an der Wurzel, weil `package.json` `main` und das
+  `.vsix` es nennen. `toolset` nimmt das heruntergeladene VS Code der Integrationstests auf und ersetzt
+  `.vscode-test/` an der Wurzel (Q3); der Compile-Cache der Testprozesse liegt unter `obj` in
+  `artifacts/obj/compile-cache` (kein Atlas-Name). Die Paketschicht `tests/package/` laeuft nach dem Build
+  (`pnpm run test:package`, im Task `Package`), nicht im Unit-Lauf (Q2, Entscheid des Controllers im
+  PR-Kommentar 2026-09-30T0522Z). Tests in `tests/eng/layout.test.ts` pruefen jedes unvermeidliche
+  Pfad-Literal gegen diese Stelle.
+- **`target: 'chrome132'`** im Webview-Eintrag von `tsdown.config.ts`: microsoft/vscode, Branch `release/1.100`,
+  `.npmrc` `target="34.5.1"`; releases.electronjs.org fuehrt Electron 34.5.1 mit Chrome 132.0.6834.210. Das Ziel
+  gilt auch fuer das CSS, das damit nie darunter heruntergerechnet wird (Test `the webview stylesheet build
+keeps nesting and color-mix as written`). _(Addendum: `chrome150` since #52.)_
+- **Sofort-Stand nach Neustart:**
+  - Obergrenze `MAX_RESTORE_HTML_CHARS` = 512 KiB (`src/webview/restore/state.ts`). VS Code nennt fuer
+    `setState` keine Grenze (Vorab-Klaerung 3), schickt aber bei jedem Aufruf den ganzen State als JSON an den
+    Host und bettet ihn beim Wiederherstellen URL-kodiert in das Startskript. Das gerenderte HTML von
+    `README.md`, `docs/ARCHITECTURE.md` und `CHANGELOG.md` misst 41,6 bis 59,0 KiB (mit Shiki); die
+    vorgeschlagenen 64 KiB haetten kaum Platz gelassen. Darueber wird nur `documentUri` und `BUILD_ID` gespeichert.
+  - Schluessel: SHA-256 (hex, volle Laenge) ueber Render-Einstellungen, Theme-Art, Zustand des Highlighters und
+    den Text (`renderKey` in `src/views/restore.ts`); gekuerzt spart nichts neben dem HTML, eine Kollision zeigte
+    ein falsches Dokument.
+  - Warten auf den Highlighter: passt der Stand nur zum hervorgehobenen Render und laedt Shiki noch, behaelt der
+    Host ihn und wartet (`onHighlighterSettled`, hoechstens `HIGHLIGHTER_WAIT_MS` = 5000 ms), statt erst Klartext
+    und dann hervorgehoben zu rendern (zwei Renders, sichtbarer Ruecksprung).
+  - Gedrosseltes `setState`: Render und Scroll planen das Schreiben nur; geschrieben wird nach
+    `STATE_SAVE_QUIET_MS` (250 ms) Ruhe - eine Scroll-Folge kostet einen Aufruf, nicht einen je Frame.
+  - `BUILD_ID` setzt tsdown per `define` aus der Paketversion in beide Bundles; ein Stand einer anderen Kennung
+    wird in der Webview verworfen.
+- **Abhaengigkeiten:** `typescript` 7.0.2, `@types/node` 26.x (folgt dem Node-Major), `@tsdown/css`
+  0.23.0 und `morphdom` 2.7.8 exakt gepinnt. `@types/vscode` steht bewusst exakt auf 1.100.0 statt "latest"
+  (1.138.0): die Typpruefung soll nur APIs kennen, die `engines.vscode ^1.100.0` zusichert; `package.json` traegt
+  keinen Kommentar, darum steht der Grund hier. _(Addendum: the versions moved with #52, `@types/vscode` with the
+  minimum VS Code.)_
+- **P6 gesenkt, nichts gestrichen** (ww3d/markdown-workbench#98): Aufloesung und Quelltext je Datei werden ueber
+  die Generationen gemerkt (`tests/helpers/vscode-hooks.ts`), Wartezeiten der Tests laufen auf der Mock-Uhr,
+  die Typbereichs-Tests laufen in Check statt im Unit-Lauf, die Testprozesse erben den Compile-Cache ueber
+  `tests/helpers/compile-cache.env`, und `scripts/run-tests.ts` startet `node --test` mit einem Testprozess je Kern
+  (`os.availableParallelism()`) statt Nodes Vorgabe (Kerne - 1). Hebel: Node kennt keinen Wert "alle Kerne" (`0`,
+  `auto`, `Infinity` fallen auf die Vorgabe zurueck), ein fester Wert waere auf anderen Maschinen falsch, die Shell
+  kann die Zahl nicht plattformgleich liefern; darum das Startskript, das `package.json` und beide `build.ps1`-
+  Kommandos gleich aufrufen. Preis: eine Prozessebene mehr (unter c8 ebenfalls), ein Skript mit Test. Bei gleicher
+  Prozesszahl (3, Vorgabe) liegt Head ueber +10 % (ruhige Vorserie +11,5 %); P6 haelt nur durch den einen Prozess
+  mehr. Maschinen mit vielen Kernen sind nicht gemessen; der Windows-Lauf am Merge-Kopf misst mit. Endmessung auf
+  `36bde92` (Median aus 5, 4 Kerne, `pnpm test`, abwechselnd): Basis (3 Prozesse) 8288 ms, Head (4 Prozesse) 8410 ms
+  (+1,5 %; Ziel +10 %), Head mit 3 Prozessen 9624 ms (+16,1 %).
+- **Atlas-Abgleich: byte-gleiches Paket und Pflichtangaben** (ww3d/markdown-workbench#98, Vorgabe des Maintainers
+  vom 2026-09-29T2254Z): `build.ps1` setzt nur fuer den `vsce`-Schritt `SOURCE_DATE_EPOCH` auf die Commit-Zeit von HEAD
+  (`git log -1 --format=%ct`; eine gesetzte Variable hat Vorrang, wie bei Atlas, und muss aus Ziffern bestehen) und
+  `TZ=UTC` und stellt danach beide wieder her (try/finally), damit `vsce` die Zip-Zeiten festlegt und die Dateien
+  sortiert - ohne Git oder Verlauf bricht der Lauf ab, weil ein Rueckfall auf die Uhr das Paket je Lauf verschieden
+  macht. Umfang: gleiche SHA-256 fuer denselben Commit auf derselben Plattform. `yazl` schreibt die Zip-Zeit in lokaler
+  Zeit (daher `TZ=UTC`) und nimmt den Modus von Dateien vom Datentraeger aus `fs.stat`: Dateirechte (umask,
+  Windows-Modus) gehen ins Paket ein. Ob `TZ` unter Node auf Windows greift, ist nicht verifiziert.
+  `tests/package/reproducible.test.ts` packt zweimal mit gleicher Epoche (gleiche SHA-256) und einmal mit anderer
+  (andere SHA-256): der erste Test wird rot, wenn die Epoche ignoriert wird (die Eintraege aus dem Speicher tragen dann
+  die Uhrzeit), der zweite, wenn die Epoche nicht in die Zeitstempel eingeht; ein `vsce package` dauert rund 2,7 s.
+  `scripts/package-fields.ts` prueft vor dem Paketieren `publisher`, `description`, `license`, `repository.url`,
+  `repository.type` und `LICENSE` und meldet alle fehlenden Werte in einem Fehler (Atlas `ATLAS0118`). Offen beim
+  Maintainer (drei Punkte laut Entscheid des Controllers, PR-Kommentar 2026-09-30T1148Z; verlegbare Wurzel/`-clean`
+  vom dev dazugestellt), je mit dem Grund des dev: Versionierung - der Marketplace nimmt keine SemVer-Prerelease,
+  `vsce` (`publish.js`) bricht ab, darum bleibt `package.json` `version` die Release-Version; Wurzelskripte - ein
+  Orchestrator `build.ps1` unter pwsh 7 auf allen Plattformen statt `.cmd`/`.sh`-Paaren und ohne `-ci`-Schalter
+  (#21); kein `log`-Zweig in `eng/layout.ts`, weil kein Schritt Logdateien schreibt; keine
+  verlegbare Wurzel und kein `-clean`, weil nichts sie braucht. _(Addendum: entschieden mit #51 - Wurzelskripte, Versionierung, `log`-Zweig, verlegbare Wurzel und `-clean` sind nach Atlas gebaut.)_
+
+## 51. One command builds a fresh clone: the bootstrap and the flow in TypeScript (#103)
+
+Auftrag des Maintainers vom 2026-10-02T0850Z ("atlas sauber und bootstrap sachen einbauen"), umgesetzt auf
+dem Kopf von ww3d/markdown-workbench#98 (`d2e4033`). Anlass: `.\build.ps1` brach auf einer Maschine ohne
+globales pnpm ab (ww3d/markdown-workbench#103). Ziel: ein frischer Klon baut unter Windows (nur
+PowerShell) und unter Linux (bash, curl, tar) mit genau einem Befehl, ohne vorinstalliertes Node, pnpm oder
+Corepack - nach dem Vorbild von ww3d/atlas, nicht als Pruefung mit Fehlermeldung. Entscheider fuer die
+Gabel unten: Controller `ctrl-markdown-workbench-11`. Hebt die drei offenen Abweichungen aus #50
+("Atlas-Abgleich: byte-gleiches Paket und Pflichtangaben") auf: Wurzelskripte, Versionierung und Layout sind
+angeglichen.
+
+### Entscheidungen
+
+- **Der Ablauf liegt in `eng/build.ts`, nicht in `build.ps1`** (Gabel, Controller: Option a). Ohne Node gibt
+  es unter Linux auch kein `pwsh`; Atlas-Linux ist reines bash, und `Build.cmd` startet wie Atlas Windows
+  PowerShell 5.1. Die Wurzelskripte bleiben darum duenne Starter, und der Ablauf laeuft als TypeScript unter dem
+  gepinnten Node - fuer beide Plattformen derselbe. Verworfen: (b) `build.ps1` behalten und Linux das PowerShell-
+  Tarball mitladen lassen (dritter Download, dritte Pin-Stelle); (c) Linux braucht `pwsh` vorinstalliert
+  (widerspricht "Linux genauso"). Jeder Task und Schalter von `build.ps1` bleibt: `Check`, `Test`, `Coverage`,
+  `Build`, `Package`, `Integration`, `All` (Standard); `-Task X` ist `--task X`, `-NoRestore` ist `--no-restore`;
+  neu sind der Task `Restore`, `--ci`, `--release`, `--official-build-id`, `--artifacts-dir`, `--clean`. Mehrere
+  `--task` laufen in der genannten Reihenfolge, ein `Restore` immer zuerst und anstelle der Abhaengigkeits-
+  pruefung (sonst bricht `--ci` auf einem frischen Klon ab, bevor der Restore laeuft). Jeder Task ist ein Plan aus Schritten (ein Befehl oder eine
+  Pruefung im Prozess); die Tests auf den `build.ps1`-Text sind Verhaltenstests dieses Plans
+  (`tests/eng/build.test.ts`).
+- **Wurzelskripte wie Atlas:** `Build.cmd` / `build.sh` (Task `Build`), `Restore.cmd` / `restore.sh`,
+  `Test.cmd` / `test.sh`, dazu `eng/common/CIBuild.cmd` / `cibuild.sh` (`Restore`, `Check`, `Coverage`, `Package` mit
+  `--ci`, ohne `Integration`, das ein Display braucht). `Build`
+  und `CIBuild` geben wie bei Atlas `-restore` mit, damit ein frischer Klon mit einem Befehl baut. Sie rufen
+  `eng/common/build.{ps1,sh}`, das `tools.{ps1,sh}` laedt und dann `node eng/build.ts` startet. Der
+  PowerShell-Teil laeuft unter Windows PowerShell 5.1 (ein Test haelt PowerShell-7-Syntax heraus); die
+  Atlas-Schalter `-restore -build -test -pack -check -coverage -integrationTest` sind je ein Task.
+- **Node-Pin an einer Stelle:** `package.json` `devEngines.runtime` mit exakter Version (`26.10.0`, Stand
+  nodejs.org vom 2026-10-02: die neueste 26er). `engines.node` bleibt die Untergrenze (`>=26`, Auftrag des
+  Maintainers), die der Manifest-Eintrag des `.vsix` nennt. Gegen `volta` oder eine
+  `.node-version` spricht, dass `devEngines` der Standard der Paketverwaltungen ist: npm, pnpm und
+  `actions/setup-node` (`node-version-file: package.json`) lesen ihn. pnpm 12.6.0 wertet `devEngines.runtime`
+  selbst aus (gemessen: `onFail: "error"` bricht bei fremdem Node mit `ERR_PNPM_BAD_RUNTIME_VERSION` ab,
+  `"download"` legt Node als Abhaengigkeit unter `node_modules` an). Es ersetzt den Bootstrap trotzdem nicht:
+  pnpm braucht zum Start ein Node, und `eng/build.ts` laeuft unter Node. `onFail` bleibt darum ungesetzt.
+- **Bootstrap (`eng/common/tools.{ps1,sh}`):** Ein Node oder pnpm im `PATH` wird genutzt, wenn seine Version
+  gleich dem Pin ist, eine andere nie; sonst holt das Skript den Pin nach `.tools/` (`.gitignore`, `.prettierignore`,
+  `.vscodeignore`; nie im `.vsix`) und setzt nur den `PATH` des laufenden Prozesses. Node: offizielles Archiv
+  von nodejs.org (`zip` unter Windows, `tar.gz` sonst - gzip liegt ueberall, xz nicht), gegen die
+  `SHASUMS256.txt` des Release geprueft, bevor etwas entpackt wird; ein Unterschied bricht ab. pnpm: per
+  `npm install --prefix` aus dem geholten Node (Corepack liefert Node ab 25 nicht mehr), npm prueft den
+  Integritaets-Hash der Registry; pnpm 12 ist ein natives Programm, das npm je Plattform auswaehlt (das
+  Installationsskript des Pakets darf darum laufen). Die Ordner tragen die Plattform im Namen
+  (`26.10.0-win-x64`), weil ein Klon von Windows und von WSL gebaut werden kann.
+  **Grenze:** `SHASUMS256.txt` kommt vom selben Server wie das Archiv und schuetzt vor Uebertragungsfehlern und
+  einem beschaedigten Mirror, nicht vor einem manipulierten Release; die Signatur (`SHASUMS256.txt.asc`) wird
+  nicht geprueft (braucht GPG auf der Maschine). `MARKDOWN_WORKBENCH_NODE_DIST_URL` ersetzt die Quelle (Mirror,
+  und der Test-Server von `tests/realtime/bootstrap.test.ts`).
+- **Proxy mit eigenem Zertifikat:** Beide Bootstrap-Skripte setzen `NODE_USE_SYSTEM_CA=1` (ein vom Aufrufer
+  gesetzter Wert bleibt), bevor Node oder npm laufen; es gilt damit fuer `npm install pnpm` und fuer alles, was der
+  Build unter Node startet. Beleg ist die Node-CLI-Doku (v26): `--use-system-ca` seit v23.8.0, auf anderen Systemen
+  als Windows und macOS seit v23.9.0, die Umgebungsvariable seit v24.6.0 und v22.19.0 - der Pin 26.10.0 kennt
+  sie, aeltere Node ignorieren sie. Verhalten laut Doku: das System kommt zu den mitgelieferten Zertifikaten und
+  `NODE_EXTRA_CA_CERTS` hinzu (ersetzt sie nicht). Windows: Speicher Lokaler Computer und Aktueller Benutzer
+  (u.a. Vertrauenswuerdige Stammzertifizierungsstellen); Linux und andere: die Standarddatei und das
+  Standardverzeichnis von OpenSSL (typisch `/etc/ssl/cert.pem`, `/etc/ssl/certs`), `SSL_CERT_FILE` und
+  `SSL_CERT_DIR` gelten. Das Holen des Node-Archivs selbst (`curl`, `Invoke-WebRequest`) ist davon nicht
+  beruehrt. Tests: `tests/realtime/bootstrap.test.ts` (Variable gesetzt, Aufrufer-Wert bleibt, der `npm` des
+  pnpm-Holens sieht sie). Nicht verifiziert: ein echter Proxy mit eigenem Zertifikat (kein solcher hier).
+- **Abbruch haelt nichts Halbes zurueck (`tools.sh`):** Ein `mktemp` oder `mv`, das fehlschlaegt (Platte voll,
+  nicht beschreibbar), endet mit einer eigenen Meldung statt mit einem Schreibversuch nach `/SHASUMS256.txt`. Ein
+  `trap` (EXIT, INT, TERM) raeumt den Ordner `.tools/node/.download-*` auf jedem Weg hinaus, auch nach Ctrl-C
+  (Exit 130 beziehungsweise 143); `tools.ps1` tat das schon im `finally`. Tests: `tests/realtime/bootstrap.test.ts`, Block
+  "tools.sh keeps no half-installed Node behind" (mit nachgestellten `mktemp`, `mv`, `tar`; nur unter Linux/macOS).
+- **Layout (`eng/layout.ts`):** Zweig `log` neu; die Wurzel ist verlegbar nach der Atlas-Rangfolge
+  Parameter (`--artifacts-dir`, `-artifactsDir`) vor Umgebung (`MARKDOWN_WORKBENCH_ARTIFACTS_DIR`) vor
+  Vorgabe (`artifacts/` im Repo). Ein Config-File-Glied wie Atlas' `Config.props` gibt es nicht (kein Bedarf; ein
+  Feld in `package.json`, das nur die Skripte lesen, waere eine Stelle mehr). Der Parameter wird fuer den ganzen
+  Lauf in die Variable geschrieben, damit Layout und jeder gestartete Prozess dasselbe sehen. Zwei Pfade standen
+  ausserhalb des Layouts: der Compile-Cache der Testprozesse (die Variable `NODE_COMPILE_CACHE` gewinnt gegen
+  `--env-file`, gemessen) und die Build-Info von `tsc -b` (`tsc -b` nimmt kein `--tsBuildInfoFile`, TS5094): bei
+  verlegter Wurzel laeuft jeder Pruefbereich von `tsconfig.json` einzeln mit der Build-Info unter `obj`.
+- **`--clean`** loescht die Wurzel und `dist/` und beendet den Lauf, wie Atlas `-clean` die Wurzel. Die Sperre
+  von Atlas bleibt (`eng/clean.ts`): Dateisystem-Wurzel, Repo und Vorfahren, Home und Vorfahren, `.git` (auch die
+  Datei eines Worktrees), `.tools`, `node_modules` werden vor dem Loeschen abgelehnt; Operanden laufen vorher
+  durch Verknuepfungen. `dist/` kommt dazu, weil es Ausgabe dieses Repos ist und nach einem Clean nicht stehen
+  bleiben soll.
+- **Versionierung nach Atlas** (Option a der drei Abweichungen aus #50): lokal `<version>-dev`, `--ci`
+  `<version>-ci`, `--official-build-id yyyymmdd.r` `<version>-preview.1.<Kurzdatum>.<Revision>` (Kurzdatum
+  `yy*1000 + mm*50 + dd`, Revision 0 bis 99 wie bei Atlas), `--release` die reine Version
+  (`eng/version.ts`). `package.json` `version` bleibt die Release-Version und das Praefix, weil der Marketplace
+  keine SemVer-Prereleases nimmt; das Etikett steht im Dateinamen und in der Version im `.vsix`, die
+  `vsce package <version> --no-update-package-json` bekommt (gemessen: `0.37.0-dev` im Manifest).
+  Ein Release baut mit `--release`, die Datei heisst wie bisher `markdown-workbench-<version>.vsix`.
+  Nicht uebernommen: Atlas' `PreReleaseVersionLabel`/`Iteration` als Konfiguration (fest `preview.1`, ohne
+  Bedarf fuer ein zweites Label) und die Datei-/Assembly-Versionen (kein .NET).
+- **Schrittjournal:** ein Lauf mit `--ci` schreibt `artifacts/log/build.log` (Zeit, ok/failed, Dauer, Schritt); das
+  ist das Gegenstueck zum Binlog von Atlas. Ein lokaler Lauf schreibt keins.
+- **`SOURCE_DATE_EPOCH` beim Planen:** Die Zeit des HEAD-Commits (oder die gesetzte Variable) wird beim Bauen des
+  Plans gelesen, nicht erst im Paketschritt: ein krummer Wert oder fehlende Historie bricht vor dem ersten
+  Schritt ab statt nach Build und Paket-Tests (`build.ps1` las sie erst im Paketschritt). Die Meldung fuer ein
+  fehlendes `git` ("git is not installed. ...") bleibt, getrennt von "git log failed. ..." (`gitCommitTime`; Test
+  in `tests/eng/build.test.ts`).
+- **Kein GitHub-Workflow:** `main` hat ihn mit ww3d/markdown-workbench#288 geloescht; Gate und Release laufen
+  von Hand (`CONTRIBUTING.md`), `--ci` bleibt fuer unbeaufsichtigte Laeufe.
+
+### Offen
+
+- Der Linux-Lauf der Verbrauchertopologie (nichts installiert ausser bash, curl, tar) ist Sache eines Web-Laufs,
+  den der Controller startet; unter Windows lief er auf der Entwickler-Maschine (PR-Body, "Wie getestet").
+- Die Bash-Fassung des Bootstraps (`tools.sh`) ist unter Windows nicht ausfuehrbar (Git Bash meldet MINGW); ihre
+  Tests (`tests/realtime/bootstrap.test.ts`) laufen dort, wo `uname` Linux oder Darwin sagt, also im Linux-Lauf.
+
+## 52. The minimum VS Code follows the newest API types (#145)
+
+`engines.vscode` is `^1.150.0` and `@types/vscode` 1.150.0. This revises the pin of #50, which
+held the types at the old minimum 1.100.0: the types may only offer APIs the minimum has, so an
+update of one moves the other (decision of the maintainer, 2026-10-25, on #105). `vsce` rejects
+types newer than the engine.
+
+- **Price:** VS Code 1.149 and older keeps the last version of the extension that supports it.
+- **Webview target:** `chrome150`. VS Code 1.150.0 reports Electron 43.8.13, Chrome 150.0.7871.250
+  and Node 24.22.3 in its own `process.versions`, so the value comes from the product itself.
+- **`onlyBundle` in `tsdown.config.ts`:** each bundle lists the packages it may inline, so a new
+  one in the dependency graph fails the build. Rejected: `onlyBundle: false`, which only hides the hint.
+- **The host bundle stays CJS:** the warning of tsdown is meant for published libraries, and VS Code
+  is the only one who loads this bundle. Switching to an ES module would touch the size gate, the
+  smoke tests and the package tests, so it is no part of an update.
+- **pnpm's release age stays on:** pnpm installs a version only 24 hours after its release, and
+  `pnpm outdated` counts the same way. "Newest" means the newest by that rule.
+
+## 53. Soft opening and closing: 250 ms open, 167 ms closed, CSS only (#293)
 
 What opens takes 250 ms, what closes or only changes its look takes 167 ms, with one
-curve. The three values are tokens in `webview.css` (`--dur`, `--dur-fast`, `--ease`); the
+curve. The three values are tokens in `src/webview/page/page.css` (`--dur`, `--dur-fast`, `--ease`); the
 only other time is the 0.8 s the fold chevron waits before it hides (#44). With
 `prefers-reduced-motion: reduce` or VS Code's `workbench.reduceMotion` both times are 0,
 so everything is there at once - the smooth scroll of a jump too, which Chromium does not
