@@ -15,6 +15,10 @@
 - Fixed: a click on a table checkbox changed another place of the row when an
   earlier `[ ]` or `[x]` there was no checkbox, e.g. a link named `x`, an escaped
   bracket or an HTML attribute.
+- Fixed: a click on a task in a block quote (`> - [ ] a`) or behind three list
+  markers (`- - - [ ] a`) did nothing. Where a click could not work - code
+  (`` - `[ ]` ``), a missing space after the box, a box on the line below the
+  marker - the preview shows the text instead of a dead checkbox.
 
 ## 0.35.1
 
