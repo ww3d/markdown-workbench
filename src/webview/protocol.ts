@@ -75,10 +75,7 @@ export interface ScrollToMessage {
 
 /** Every message the host posts to the webview. */
 export type HostToWebview =
-  | RenderMessage
-  | VersionMessage
-  | ConfigMessage
-  | ScrollToMessage;
+  RenderMessage | VersionMessage | ConfigMessage | ScrollToMessage;
 
 /**
  * Webview -> host: the script is loaded and its listeners are registered. After a

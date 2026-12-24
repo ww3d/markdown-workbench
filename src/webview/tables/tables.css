@@ -46,13 +46,6 @@ th {
   cursor: pointer;
   opacity: 0;
 }
-body.mw-preview-sort .mw-sort {
-  display: inline-block;
-}
-th:hover .mw-sort,
-.mw-sort:focus-visible {
-  opacity: 1;
-}
 .mw-sort:hover {
   color: var(--vscode-editor-foreground);
   background: color-mix(
@@ -60,6 +53,13 @@ th:hover .mw-sort,
     var(--vscode-editor-foreground) 10%,
     transparent
   );
+}
+.mw-sort:focus-visible,
+th:hover .mw-sort {
+  opacity: 1;
+}
+body.mw-preview-sort .mw-sort {
+  display: inline-block;
 }
 td {
   padding: 0.45em 0.9em;

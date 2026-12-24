@@ -4,9 +4,8 @@
 // node:assert, and writes the results plus the measurements to
 // MDWB_RESULT_FILE for tests/integration/run.ts to report.
 //
-// run.ts bundles this entry before the launch (the minimum VS Code runs a Node
-// without type stripping), so the case files are listed here for the bundler
-// instead of being read from the folder at run time.
+// run.ts bundles this entry before the launch, so the case files are listed here
+// for the bundler instead of being read from the folder at run time.
 
 import fs from 'node:fs';
 import * as vscode from 'vscode';

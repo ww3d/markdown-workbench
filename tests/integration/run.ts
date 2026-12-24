@@ -22,7 +22,7 @@
 // normal window restores its editors - and the preview - after a restart.
 //
 // Under Linux run it through `xvfb-run -a` (node eng/build.ts --task Integration does).
-// MDWB_VERSIONS=1.139.1,stable narrows the versions; MDWB_ONLY=guard runs one
+// MDWB_VERSIONS=1.150.0,stable narrows the versions; MDWB_ONLY=guard runs one
 // suite file (and skips the normal-window runs), MDWB_ONLY=window-guard runs
 // only the window guard, MDWB_ONLY=window-restore only the restart measurement.
 
@@ -46,8 +46,8 @@ import manifest from '../../package.json' with { type: 'json' };
 const VSCODE_CACHE = path.join(layoutPath('toolset'), 'vscode-test');
 
 /**
- * The VS Code cache folder, created with its parents: `@vscode/test-electron` creates only
- * the last level, and `artifacts/toolset/` does not exist in a fresh checkout.
+ * The VS Code cache folder, created with its parents: `artifacts/toolset/` does not exist in
+ * a fresh checkout.
  */
 export function vscodeCacheDir(dir: string = VSCODE_CACHE): string {
   fs.mkdirSync(dir, { recursive: true });

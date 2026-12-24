@@ -27,7 +27,41 @@ export default defineConfig([
         /^shiki/,
       ],
       neverBundle: ['vscode'],
+      // Everything the bundle may inline, the transitive graph included: a new package in
+      // it fails the build instead of shipping unnoticed.
+      onlyBundle: [
+        'markdown-it',
+        'entities',
+        'linkify-it',
+        'mdurl',
+        'punycode.js',
+        'uc.micro',
+        'markdown-it-front-matter',
+        'get-east-asian-width',
+        /^shiki/,
+        // Shiki's own graph: the HTML serializer and the JavaScript regex engine.
+        /^@shikijs\//,
+        'ccount',
+        'character-entities-html4',
+        'character-entities-legacy',
+        'comma-separated-tokens',
+        'hast-util-to-html',
+        'hast-util-whitespace',
+        'html-void-elements',
+        'property-information',
+        'space-separated-tokens',
+        'stringify-entities',
+        'zwitch',
+        'oniguruma-parser',
+        'oniguruma-to-es',
+        'regex',
+        'regex-recursion',
+        'regex-utilities',
+      ],
     },
+    // CJS is a choice here, so tsdown's advice to publish libraries as ESM does not apply:
+    // the bundle is an application only VS Code loads, never a package someone imports.
+    checks: { legacyCjs: false },
     define: { BUILD_ID },
     minify: true,
     outDir: layoutPath('dist'),
@@ -40,12 +74,13 @@ export default defineConfig([
     entry: { webview: 'src/webview/main.ts' },
     format: 'iife',
     platform: 'browser',
+    // The one package the webview bundle may inline.
+    deps: { onlyBundle: ['morphdom'] },
     minify: true,
-    // Chromium 132 = Electron 34.5.1 = the Electron of the minimum VS Code (engines.vscode
-    // 1.100): microsoft/vscode branch release/1.100, .npmrc `target="34.5.1"`;
-    // releases.electronjs.org lists 34.5.1 with Chrome 132.0.6834.210. It applies to the
+    // Chromium 150 = Electron 43 = the Electron of the minimum VS Code (engines.vscode
+    // 1.150), read from the process.versions of VS Code 1.150.0 itself. It applies to the
     // script and (css.target defaults to it) the stylesheet, so CSS is never lowered below it.
-    target: 'chrome132',
+    target: 'chrome150',
     outDir: layoutPath('dist'),
     clean: true,
     // IIFE output is named webview.iife.js by default; the skeleton loads webview.js.

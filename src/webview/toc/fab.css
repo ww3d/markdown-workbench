@@ -20,6 +20,12 @@ body > #toc-fab {
   cursor: pointer;
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.28);
 }
+body > #toc-fab:hover {
+  background: var(
+    --vscode-button-hoverBackground,
+    var(--vscode-list-hoverBackground)
+  );
+}
 body.toc-left > #toc-fab {
   left: 1.2em;
 }
@@ -28,12 +34,6 @@ body:not(.toc-left) > #toc-fab {
 }
 body.has-toc.toc-fab > #toc-fab {
   display: inline-flex;
-}
-body > #toc-fab:hover {
-  background: var(
-    --vscode-button-hoverBackground,
-    var(--vscode-list-hoverBackground)
-  );
 }
 body > #toc-backdrop {
   position: fixed;

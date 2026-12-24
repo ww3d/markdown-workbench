@@ -137,7 +137,7 @@ async function buildBundle(): Promise<Bundle> {
     platform: 'browser',
     minify: true,
     // The shipped entry's target (tsdown.config.ts): it also decides how the stylesheet is lowered.
-    target: 'chrome132',
+    target: 'chrome150',
     outDir,
     clean: true,
     outputOptions: { entryFileNames: '[name].js' },

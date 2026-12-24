@@ -70,9 +70,8 @@ h.test('Apply Candidate is undone by a single undo', async () => {
   h.measure('undoRestoresOriginal', true);
 });
 
-// diffEditor.revert without arguments reverts the hunk at the cursor from 1.10x
-// on; 1.100 only knows the gutter-arrow form with arguments. The test calls it
-// only to press the arrow - the extension itself never does. The primary side
+// diffEditor.revert without arguments reverts the hunk at the cursor. The test
+// calls it only to press the arrow - the extension itself never does. The primary side
 // of a diff editor is its right (modified) side.
 async function pressRevertArrow(line: number) {
   await vscode.commands.executeCommand(
@@ -81,31 +80,8 @@ async function pressRevertArrow(line: number) {
   await h.sleep(100);
   const editor = h.found(vscode.window.activeTextEditor, 'the active editor');
   editor.selection = new vscode.Selection(line, 0, line, 0);
-  try {
-    await vscode.commands.executeCommand('diffEditor.revert');
-    return { target: editor.document.uri.toString(), form: 'cursor' };
-  } catch {
-    // 1.100: the arrow's own call - the hunk as a 1-based line range.
-    const tab = h.found(
-      h.diffTabs().find((t) => t.isActive),
-      'the active diff tab',
-    );
-    const width = editor.document.lineAt(line).text.length + 1;
-    const range = {
-      startLineNumber: line + 1,
-      startColumn: 1,
-      endLineNumber: line + 1,
-      endColumn: width,
-    };
-    await vscode.commands.executeCommand('diffEditor.revert', {
-      originalUri: tab.input.original,
-      modifiedUri: tab.input.modified,
-      mapping: {
-        innerChanges: [{ originalRange: range, modifiedRange: range }],
-      },
-    });
-    return { target: editor.document.uri.toString(), form: 'arrow arguments' };
-  }
+  await vscode.commands.executeCommand('diffEditor.revert');
+  return { target: editor.document.uri.toString() };
 }
 
 h.test(

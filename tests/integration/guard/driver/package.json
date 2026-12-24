@@ -6,7 +6,7 @@
   "publisher": "ww3d-test",
   "license": "MIT",
   "engines": {
-    "vscode": "^1.100.0"
+    "vscode": "^1.150.0"
   },
   "type": "module",
   "main": "./extension.cjs",
