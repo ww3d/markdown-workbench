@@ -19,6 +19,9 @@
   markers (`- - - [ ] a`) did nothing. Where a click could not work - code
   (`` - `[ ]` ``), a missing space after the box, a box on the line below the
   marker - the preview shows the text instead of a dead checkbox.
+- Fixed: a click in the preview while an edit elsewhere had just added or removed
+  lines ticked a neighbouring task. Such a click is dropped now, and a selection
+  of several tasks ends once they stand on other lines.
 
 ## 0.35.1
 

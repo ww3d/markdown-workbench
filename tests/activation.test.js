@@ -105,6 +105,43 @@ test('toggleCell message flips the table cell bracket', async () => {
   assert.strictEqual(vscode._applied[0].range.start.line, 4);
 });
 
+test('a click in a preview that is behind the document changes no other line', async () => {
+  const { vscode, doc, panel } = setup();
+  await vscode._customEditorProvider.resolveCustomTextEditor(doc, panel);
+  vscode.workspace.textDocuments.push(doc);
+  panel._onMsg({ type: 'ready' });
+  const shown = panel.messages.at(-1).version;
+  const insert = async (line, text) => {
+    const edit = new vscode.WorkspaceEdit();
+    edit.insert(doc.uri, new Position(line, 0), text);
+    await vscode.workspace.applyEdit(edit);
+  };
+  const clicks = (version) => {
+    vscode._applied.length = 0;
+    panel._onMsg({ type: 'toggle', lines: [0], checked: true, version });
+    panel._onMsg({
+      type: 'toggleCell',
+      line: 4,
+      idx: 0,
+      checked: true,
+      version,
+    });
+    return vscode._applied.length;
+  };
+  await insert(1, 'text without a new line');
+  assert.strictEqual(clicks(shown), 2, 'every line is where it was');
+  assert.strictEqual(clicks(shown), 2, 'a toggle outdates no other one');
+  await insert(4, '| [ ] ');
+  assert.strictEqual(clicks(shown), 1, 'the table row has another box now');
+  await insert(0, '- [ ] new first task\n');
+  assert.strictEqual(clicks(shown), 0, 'the lines moved since');
+  assert.strictEqual(
+    clicks(panel.messages.at(-1).version),
+    1,
+    'list task of the new line 0',
+  );
+});
+
 test('document change re-renders, other documents do not', async () => {
   const { vscode, doc, panel } = setup();
   await vscode._customEditorProvider.resolveCustomTextEditor(doc, panel);

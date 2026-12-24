@@ -535,11 +535,11 @@ mock suites in `tests/clipboard-diff/` and the integration suites in
 | Direction       | Type         | Payload                                                                                                                                                            |
 | --------------- | ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | host -> webview | `config`     | `documentUri`, `maxWidth`, `minimap{enabled,size,showSlider,side}`, `toc{enabled,mode}`, `breadcrumb{enabled}`, `stickyScroll{enabled}`, preview readability flags |
-| host -> webview | `render`     | `html`                                                                                                                                                             |
+| host -> webview | `render`     | `html`, `version`                                                                                                                                                  |
 | host -> webview | `scrollTo`   | fractional `line`                                                                                                                                                  |
 | webview -> host | `ready`      | -                                                                                                                                                                  |
-| webview -> host | `toggle`     | `lines[]`, `checked`                                                                                                                                               |
-| webview -> host | `toggleCell` | `line`, `idx`, `checked`                                                                                                                                           |
+| webview -> host | `toggle`     | `lines[]`, `checked`, `version` (of the render clicked in; outdated toggles are dropped)                                                                           |
+| webview -> host | `toggleCell` | `line`, `idx`, `checked`, `version`                                                                                                                                |
 | webview -> host | `scrolled`   | fractional `line`                                                                                                                                                  |
 
 [erfuellt]
