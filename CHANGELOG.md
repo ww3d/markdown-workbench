@@ -27,6 +27,10 @@
 - Fixed: HTML in a document could end its preview - a `<meta http-equiv="refresh">`,
   a submitted form or a click on an image map left an error page, an element named
   like a browser function (`<img name="createElement">`) stopped every update.
+- Fixed: very long input failed with an error - the preview of a custom-marker
+  list of some ten thousand items, "Apply Candidate" for a placeholder and
+  Shift+Tab for a selection of more than a hundred thousand lines. Tab and
+  Shift+Tab no longer take seconds on a selection of that size.
 
 ## 0.35.1
 

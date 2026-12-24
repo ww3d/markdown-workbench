@@ -111,6 +111,12 @@ test('fillPlaceholders fills a middle gap between two anchored lines', () => {
   assert.deepStrictEqual(result.unresolved, []);
 });
 
+test('fillPlaceholders fills a gap of any length', () => {
+  const base = Array.from({ length: 200000 }, (_, i) => `line ${i}`).join('\n');
+  const result = fillPlaceholders(base, 'line 0\n...\nline 199999');
+  assert.ok(result.text === base); // no diff of 200,000 lines on failure
+});
+
 test('fillPlaceholders fills a start gap with no line above the placeholder', () => {
   const base = ['line1', 'line2', 'line3', 'line4', 'line5'].join('\n');
   const cand = ['...', 'line4', 'line5'].join('\n');

@@ -521,13 +521,11 @@ async function onShiftEnterKey() {
 
 // Lines covered by the current selection (or just the cursor line).
 function coveredLines(editor) {
-  const lines = [];
+  const lines = new Set();
   for (const sel of editor.selections) {
-    for (let l = sel.start.line; l <= sel.end.line; l++) {
-      if (!lines.includes(l)) lines.push(l);
-    }
+    for (let l = sel.start.line; l <= sel.end.line; l++) lines.add(l);
   }
-  return lines;
+  return [...lines];
 }
 
 // Adaptive indent unit per CommonMark: child content aligns under the parent
@@ -715,7 +713,7 @@ function applyColumnStopBlock(
   );
   let delta = pickStop(stops, top.col, dir) - top.col;
   if (delta < 0) {
-    const flattest = Math.min(...entries.map((e) => e.col));
+    const flattest = entries.reduce((min, e) => Math.min(min, e.col), Infinity);
     delta = -Math.min(-delta, flattest);
   }
   if (delta === 0) return;
