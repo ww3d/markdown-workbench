@@ -247,6 +247,31 @@ function sourceLineAtTop() {
 let lastRenderedHtml = null;
 let renderedVersion; // document version of the render shown; every toggle carries it
 
+// HTML of the document that would act on the view instead of being shown in it.
+// A refresh, a form or an image map navigates the view away, which leaves an
+// error page (VS Code only takes over the click on an <a>). An element with a
+// name takes the place of the document's own member of that name: after
+// <img name="createElement"> no render works any more. A form does the same with
+// the names of its fields, so its content moves into a plain element; a range
+// reads it without asking the form itself.
+function disarmHtml(root) {
+  for (const el of root.querySelectorAll('meta[http-equiv]')) el.remove();
+  for (const el of root.querySelectorAll('area')) el.removeAttribute('href');
+  for (const el of root.querySelectorAll('img, embed, iframe, object')) {
+    el.removeAttribute('name');
+    if (el.tagName === 'OBJECT') el.removeAttribute('id'); // named by its id too
+  }
+  for (const form of root.querySelectorAll('form')) {
+    const plain = document.createElement('div');
+    const range = document.createRange();
+    range.selectNodeContents(form);
+    plain.appendChild(range.extractContents());
+    range.selectNode(form);
+    range.deleteContents();
+    range.insertNode(plain);
+  }
+}
+
 window.addEventListener('message', (e) => {
   if (e.data.type === 'render') {
     renderedVersion = e.data.version;
@@ -261,6 +286,7 @@ window.addEventListener('message', (e) => {
     // morphdom's its DOM). Fold state is re-asserted on the live tree by applyFolds.
     const incoming = document.createElement('div');
     incoming.innerHTML = e.data.html;
+    disarmHtml(incoming);
     convertInternalAnchors(incoming); // in-page [..](#id) links -> buttons, so no native #id jump (#44)
     injectFoldToggles(incoming); // a fold control on each foldable heading (#44 P2)
     const markedBefore = markedTasks();

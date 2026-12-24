@@ -504,6 +504,87 @@ test('both checkbox inputs keep user-select: none', () => {
   assert.match(ruleBody('input.cell-task'), /user-select:\s*none/);
 });
 
+// --- HTML in the document that acts on the view -------------------------------
+
+function htmlElement(tagName, attrs) {
+  const el = {
+    tagName,
+    attrs: { ...attrs },
+    removed: false,
+    removeAttribute: (name) => delete el.attrs[name],
+    remove: () => {
+      el.removed = true;
+    },
+  };
+  return el;
+}
+
+test('HTML that acts on the view is taken out before the render', () => {
+  const r = runWebviewScript();
+  const refresh = htmlElement('META', { 'http-equiv': 'refresh' });
+  const area = htmlElement('AREA', { href: 'http://e.x' });
+  const named = ['IMG', 'EMBED', 'IFRAME', 'OBJECT'].map((tag) =>
+    htmlElement(tag, { name: 'createElement', id: 'body' }),
+  );
+  // A field named "removeAttribute" hides the form's method: touching any
+  // member of the form fails.
+  const form = new Proxy(
+    {},
+    {
+      get(_, member) {
+        throw new Error(`the form was asked for ${String(member)}`);
+      },
+    },
+  );
+  const found = {
+    'meta[http-equiv]': [refresh],
+    area: [area],
+    'img, embed, iframe, object': named,
+    form: [form],
+  };
+  const create = r.document.createElement;
+  const created = [];
+  r.document.createElement = (tag) => {
+    const el = Object.assign(create(tag), {
+      querySelectorAll: (s) => found[s] || [],
+    });
+    created.push(el);
+    return el;
+  };
+  const steps = [];
+  r.document.createRange = () => ({
+    selectNodeContents: (el) => steps.push(['inside', el === form]),
+    extractContents: () => 'fields',
+    selectNode: (el) => steps.push(['whole', el === form]),
+    deleteContents: () => steps.push(['delete']),
+    insertNode: (el) => steps.push(['insert', el === created[1]]),
+  });
+  const morph = global.morphdom;
+  let rendered = false;
+  global.morphdom = () => {
+    rendered = true;
+  };
+  try {
+    r.send({ type: 'render', html: '<form>' });
+  } finally {
+    global.morphdom = morph;
+  }
+  assert.ok(rendered);
+  assert.ok(refresh.removed);
+  assert.ok(!('href' in area.attrs));
+  assert.ok(named.every((el) => !('name' in el.attrs)));
+  assert.deepStrictEqual(
+    named.filter((el) => !('id' in el.attrs)).map((el) => el.tagName),
+    ['OBJECT'],
+  );
+  assert.deepStrictEqual(steps, [
+    ['inside', true],
+    ['whole', true],
+    ['delete'],
+    ['insert', true],
+  ]);
+});
+
 // --- Task toggle gating (#15): text stays selectable, the toggle is decided
 // at click time instead of by a global user-select lock. ---
 
