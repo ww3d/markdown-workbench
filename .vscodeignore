@@ -1,16 +1,22 @@
-# Everything except the bundled extension, manifest, media and docs the
-# Marketplace renders. node_modules is excluded because dist/extension.cjs
-# is a self-contained bundle; the src/ sources are bundled into it. The
-# media/webview.js and media/webview.css assets are NOT excluded: they run
-# in the webview (not the host) and are loaded at runtime via asWebviewUri.
+# Everything except the bundles, manifest, media and docs the Marketplace
+# renders. node_modules is excluded because the bundles are self-contained:
+# dist/extension.cjs carries the host sources, dist/webview.js and
+# dist/webview.css the webview's (loaded at runtime via asWebviewUri, like
+# the codicon font in media/); src/ ships in neither form.
 docs/**
 tests/**
 bench/**
 node_modules/**
 src/**
-build.ps1
+Build.cmd
+Restore.cmd
+Test.cmd
+build.sh
+restore.sh
+test.sh
 publish.ps1
 tsdown.config.ts
+tsconfig*.json
 pnpm-lock.yaml
 pnpm-workspace.yaml
 biome.json
@@ -19,11 +25,14 @@ biome.json
 .gitignore
 .vscodeignore
 *.vsix
-coverage/**
-# VS Code downloads of the integration tests (@vscode/test-electron).
-.vscode-test/**
-# Repo tooling that is no part of the extension.
+# Build outputs other than dist/ (eng/layout.ts).
+artifacts/**
+# The repo-local toolchain the bootstrap fetches (eng/common): Node and pnpm, never part of the extension.
+.tools/**
+# Repo tooling that is no part of the extension: build/release scripts and the
+# output layout (eng/).
 scripts/**
+eng/**
 AGENTS.md
 # Exclude only the 256px design master; every other media/*.svg is a runtime
 # asset (tab-action command icons, webview glyphs) that must ship in the vsix.

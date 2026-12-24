@@ -6,7 +6,7 @@
     "useIgnoreFile": true
   },
   "files": {
-    "includes": ["**", "!AGENTS.md", "!media/morphdom.js"]
+    "includes": ["**", "!AGENTS.md"]
   },
   "formatter": {
     "indentStyle": "space"
