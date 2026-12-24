@@ -154,6 +154,7 @@ class MockDocument {
   // Apply edit-builder operations (single line ops only - all the editing
   // commands operate that way, multi-line replaces use start/end columns).
   _apply(ops) {
+    this.version++;
     // Apply bottom-up / right-to-left so positions stay valid.
     ops.sort((a, b) => {
       const la = a.range ? a.range.start.line : a.pos.line;

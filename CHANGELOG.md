@@ -9,6 +9,9 @@
   moves the numbers below it now.
 - Fixed: changing a number at the start of a line renumbered the lines below it
   in every kind of file, e.g. in a script, a log or YAML. It is Markdown only now.
+- Fixed: numbered lines inside a fenced code block, an HTML block or front matter
+  were renumbered like a list, by a changed number and by Enter, Tab and
+  Shift+Tab. Their numbers stay as they are now.
 
 ## 0.35.1
 
