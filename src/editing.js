@@ -1358,15 +1358,45 @@ function registerFenceLanguageCompletion(context, shikiLangs) {
 
 // --- Marker type propagation (document change listener) -----------------------------------------
 
+// Only a change the user makes may pull other lines along. Undo and redo bring
+// back an earlier text as it was; an edit on top would drop the redo steps. A
+// file that changed on disk is taken over as it is: VS Code reports a reload and
+// the first typed change alike, while the document is still clean, but only the
+// typed one is followed by an event that says the document is dirty now.
+let undecided = null; // last change reported while its document was clean
+
+// The user's own change that `e` reports or settles, or null.
+function typedChange(e) {
+  const waiting = undecided;
+  if (!e.contentChanges?.length) {
+    if (waiting?.document !== e.document || !e.document.isDirty) return null;
+    undecided = null;
+    return waiting;
+  }
+  undecided = null;
+  if (propagating || e.reason) return null; // our own edit, or undo/redo
+  if (e.contentChanges.some((c) => replacesAll(c, e.document))) return null;
+  if (e.document.isDirty) return e;
+  undecided = e;
+  return null;
+}
+
+// Whether `change` put in the whole text of `document`. VS Code reports a switch
+// between LF and CRLF that way, and no single number was changed then.
+function replacesAll({ range, text }, document) {
+  if (!range || range.start.line || range.start.character) return false;
+  return text?.length === document.getText().length;
+}
+
 // When custom markers are active and an edit changes the marker of the first
 // item of a level, pull its same-level siblings to the new type. Only the first
 // item of a level triggers it (changing a later item is the user overriding
 // that one); the rewrite touches siblings, never children or parents.
 function registerMarkerTypePropagation(context) {
   context.subscriptions.push(
-    vscode.workspace.onDidChangeTextDocument((e) => {
-      if (propagating) return; // our own structural edits must not re-trigger this
-      if (!e.contentChanges?.length) return;
+    vscode.workspace.onDidChangeTextDocument((event) => {
+      const e = typedChange(event);
+      if (!e) return;
       const document = e.document;
       const custom = extraMarkersEnabled();
       // Per changed line, the earliest changed column - to tell a marker edit from
