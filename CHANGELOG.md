@@ -12,6 +12,9 @@
 - Fixed: numbered lines inside a fenced code block, an HTML block or front matter
   were renumbered like a list, by a changed number and by Enter, Tab and
   Shift+Tab. Their numbers stay as they are now.
+- Fixed: a click on a table checkbox changed another place of the row when an
+  earlier `[ ]` or `[x]` there was no checkbox, e.g. a link named `x`, an escaped
+  bracket or an HTML attribute.
 
 ## 0.35.1
 
