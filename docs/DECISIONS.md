@@ -1181,7 +1181,7 @@ content height with no magic number); the sublist clips via `overflow: hidden; m
 0`. The transition is enabled only while `body.toc-animating` is set - a flag armed by the
 manual `toggleTocBranch` and cleared by the next scroll-driven change in `applyTocActive`
 (the hot path), which therefore stays instant, never a per-frame animation during a
-scroll. Times and reduced motion: #49. Headless contracts
+scroll. Times and reduced motion: #53. Headless contracts
 (`webview.test.js`): the codicon `@font-face`/glyph/metrics, the gutter centering, the
 rotation both ways, the `0fr/1fr` tracks, and that a manual toggle sets `toc-animating`
 while a scroll does not. The visual (glyph size, centering, animation smoothness) is a

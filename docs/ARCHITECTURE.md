@@ -412,9 +412,9 @@ A visible in-document TOC, built on the heading anchors (DECISIONS.md #31/#32).
   "a parent TOC entry carries a real twistie node, a leaf none") The
   manual open/close state is sticky against the scroll-spy automatic
   (DECISIONS.md #35). [erfuellt] A manual expand/collapse animates the
-  sublist (`grid-template-rows` 0fr/1fr, armed by `armTocAnimation` through the
-  `body.toc-animating` flag); the scroll-driven expand/collapse stays instant,
-  and `prefers-reduced-motion` turns it off (DECISIONS.md #43). [erfuellt]
+  sublist (`grid-template-rows` 0fr/1fr, armed through the `body.toc-animating`
+  flag by the manual toggle); the scroll-driven expand/collapse stays instant,
+  and `prefers-reduced-motion` turns it off (DECISIONS.md #53). [erfuellt]
   (tests/webview/toc/tree.test.ts: "the TOC sublist expand/collapse is animated only
   on a manual toggle (#44 P5)"; tests/webview/toc/toggle.test.ts: "a manual TOC toggle
   arms the animation flag; the scroll-driven auto path does not (#44 P5)")
