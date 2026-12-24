@@ -115,6 +115,18 @@ test('custom markers stay plain text when renderExtraMarkers is off', () => {
   assert.ok(!html.includes('<ol'));
 });
 
+test('a custom-marker list renders however long it is, nested or not', () => {
+  const env = {
+    markdownWorkbench: { renderExtraMarkers: true, extraMarkers: ['a)', '->'] },
+  };
+  const n = 60000;
+  for (const text of ['-> x\n'.repeat(n), `a) x\n${'  -> y\n'.repeat(n)}`]) {
+    const html = md.render(`${text}\nafter`, env);
+    assert.ok(html.split('<li').length - 1 >= n);
+    assert.match(html, /<p[^>]*>after<\/p>/);
+  }
+});
+
 test('custom markers stay plain text when extraMarkers is empty', () => {
   const html = md.render('a) one\nb) two\n', {
     markdownWorkbench: { renderExtraMarkers: true, extraMarkers: [] },

@@ -18,7 +18,7 @@ export function installMessages(): void {
     if (msg.type === 'render') {
       onRender(msg);
     } else if (msg.type === 'version') {
-      setDocVersion(msg.version); // the restored render stays; sortTable echoes this version
+      setDocVersion(msg.version); // the restored render stays; the toggles and sortTable echo this version
     } else if (msg.type === 'config') {
       onConfig(msg);
       reassertRestoredScroll(); // the first config moves the layout under a restored stand

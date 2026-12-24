@@ -14,12 +14,15 @@ function taskListPlugin(md: MarkdownIt): void {
       if (li?.type !== 'list_item_open') continue;
       const children = inline.children;
       const first = children?.[0];
-      if (!children || !first) continue;
+      // Only text on the marker's own line: "`[ ]`" is code, and a box on the
+      // next line is not where the toggle looks for it.
+      if (!children || first?.type !== 'text') continue;
+      if (inline.map?.[0] !== li.map?.[0]) continue;
       // The label may be empty ("8. [ ]"): every fresh Enter-continuation
       // line looks like that, so it must render as a task row, not as
       // literal text (editing-oriented deviation from the built-in preview,
       // docs/DECISIONS.md #25).
-      const m = /^\[( |x|X)\](?:\s+|$)/.exec(first.content);
+      const m = /^\[( |x|X)\](?:\s+|$)/.exec(inline.content);
       if (!m) continue;
 
       const checked = m[1]?.toLowerCase() === 'x';
