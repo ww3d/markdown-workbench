@@ -431,7 +431,11 @@ it is preserved.
   The manual pass fires only when the edit actually touched the marker region
   (the change's start column is within indent+marker), so editing the body of a
   line in an intentionally non-sequential list does not reflow it - the one
-  place where "sequence follows input" must not over-reach. Custom markers keep
+  place where "sequence follows input" must not over-reach. Undo, redo and a
+  reload from disk never fire it: an edit on top would drop the redo steps, or
+  change a file the user did not touch. VS Code reports a reload like the first
+  typed change (document still clean, no reason), so such a change waits for the
+  event that says the document is dirty; a reload has none. Custom markers keep
   their first-of-level type propagation (#26); native numbers continue from any
   edited item.
 

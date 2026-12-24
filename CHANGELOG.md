@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.35.2
+
+- Fixed: undoing or redoing a changed list number renumbered the list again,
+  which dropped every step still to be redone; a file whose list numbers changed
+  on disk was renumbered while it was loaded and stood there as unsaved; a
+  switch between LF and CRLF renumbered it, too. Only a number you type yourself
+  moves the numbers below it now.
+
 ## 0.35.1
 
 - Fixed: a Git diff showed two swap buttons after the first swap; "Swap Diff

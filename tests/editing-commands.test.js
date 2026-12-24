@@ -8,6 +8,7 @@ const {
   loadFresh,
   MockDocument,
   MockEditor,
+  Range,
   Selection,
 } = require('./helpers/vscode-mock');
 
@@ -143,12 +144,18 @@ function change(line, character) {
   };
 }
 
+// The user's edit at a position of `doc`, which is dirty by then.
+function typed(doc, line, character) {
+  doc.isDirty = true;
+  vscode._docChangeListener({ document: doc, ...change(line, character) });
+}
+
 test('marker type propagation listener follows a first-item change', () => {
   vscode._config['lists.extraMarkers'] = ['1)', 'a)'];
   vscode._config['lists.extraMarkersEnabled'] = true;
   vscode._applied.length = 0;
   const doc = new MockDocument('1) x\nb) y\nc) z');
-  vscode._docChangeListener(Object.assign({ document: doc }, change(0, 0)));
+  typed(doc, 0, 0);
   delete vscode._config['lists.extraMarkers'];
   delete vscode._config['lists.extraMarkersEnabled'];
   assert.deepStrictEqual(
@@ -160,14 +167,14 @@ test('marker type propagation listener follows a first-item change', () => {
 test('marker type propagation listener stays quiet when no markers are enabled', () => {
   vscode._applied.length = 0;
   const doc = new MockDocument('a) x\nb) y'); // custom markers, not recognized when off
-  vscode._docChangeListener(Object.assign({ document: doc }, change(0, 0)));
+  typed(doc, 0, 0);
   assert.strictEqual(vscode._applied.length, 0);
 });
 
 test('manual native number change renumbers the following siblings (no reset)', () => {
   vscode._applied.length = 0;
   const doc = new MockDocument('1. a\n5. b\n3. c\n4. d'); // user typed 2.->5.
-  vscode._docChangeListener(Object.assign({ document: doc }, change(1, 0)));
+  typed(doc, 1, 0);
   // 5. stays; the following continue from it -> 6, 7 (line0 1. untouched).
   assert.deepStrictEqual(
     vscode._applied.map((o) => o.text),
@@ -179,7 +186,7 @@ test('editing a line body does not reflow an intentionally non-sequential list',
   vscode._applied.length = 0;
   const doc = new MockDocument('1. a\n5. b\n6. c');
   // change in the text (character past the marker), marker untouched
-  vscode._docChangeListener(Object.assign({ document: doc }, change(0, 3)));
+  typed(doc, 0, 3);
   assert.strictEqual(vscode._applied.length, 0);
 });
 
@@ -187,8 +194,55 @@ test('the re-entrancy guard suppresses the listener during our own edits', () =>
   vscode._applied.length = 0;
   editing._internal.setPropagatingForTest(true);
   const doc = new MockDocument('1. a\n5. b\n6. c');
-  vscode._docChangeListener(Object.assign({ document: doc }, change(1, 0)));
+  typed(doc, 1, 0);
   editing._internal.setPropagatingForTest(false);
+  assert.strictEqual(vscode._applied.length, 0);
+});
+
+test('the first typed change renumbers once VS Code reports the document as dirty', () => {
+  vscode._applied.length = 0;
+  const doc = new MockDocument('3. a\n5. b');
+  vscode._docChangeListener({ document: doc, ...change(0, 0) });
+  assert.strictEqual(vscode._applied.length, 0, 'still clean: undecided');
+  doc.isDirty = true;
+  vscode._docChangeListener({ document: doc, contentChanges: [] });
+  assert.deepStrictEqual(
+    vscode._applied.map((o) => o.text),
+    ['4.'],
+  );
+});
+
+test('undo and redo of a marker change edit nothing, so no redo step is lost', () => {
+  vscode._applied.length = 0;
+  const doc = new MockDocument('1. a\n5. b\n9. c');
+  doc.isDirty = true;
+  for (const reason of [1, 2])
+    vscode._docChangeListener({ document: doc, reason, ...change(0, 0) });
+  assert.strictEqual(vscode._applied.length, 0);
+});
+
+test('a file that changed on disk is taken over as it is', () => {
+  vscode._applied.length = 0;
+  const doc = new MockDocument('3. a\n5. b\n9. c');
+  vscode._docChangeListener({ document: doc, ...change(0, 0) });
+  // The user's Enter on the reloaded text: an own edit makes it dirty.
+  editing._internal.setPropagatingForTest(true);
+  vscode._docChangeListener({ document: doc, ...change(1, 0) });
+  editing._internal.setPropagatingForTest(false);
+  doc.isDirty = true;
+  vscode._docChangeListener({ document: doc, contentChanges: [] });
+  assert.strictEqual(vscode._applied.length, 0);
+});
+
+test('a switch of the line endings, reported as the whole text, renumbers nothing', () => {
+  vscode._applied.length = 0;
+  const doc = new MockDocument('3. a\n5. b\n9. c');
+  doc.isDirty = true;
+  const range = new Range(0, 0, 2, 4);
+  vscode._docChangeListener({
+    document: doc,
+    contentChanges: [{ range, text: doc.getText() }],
+  });
   assert.strictEqual(vscode._applied.length, 0);
 });
 
