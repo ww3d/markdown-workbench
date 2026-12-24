@@ -69,6 +69,31 @@ test('applyToggle flips a task item with an empty label', () => {
   assert.strictEqual(vscode._applied[0].range.start.character, 4);
 });
 
+// The text after a click on every task checkbox the preview draws for `text`.
+function clickTasks(text) {
+  const lines = [...md.render(text, {}).matchAll(/<li[^>]*class="task[^>]*>/g)]
+    .map(([tag]) => /data-line="(\d+)"/.exec(tag)[1])
+    .map(Number);
+  const doc = freshDoc(text);
+  applyToggle(doc, lines, true);
+  doc._apply(vscode._applied);
+  return doc.getText();
+}
+
+test('a click on a task works behind quote markers and several list markers', () => {
+  assert.strictEqual(
+    clickTasks(
+      '> - [ ] a\n>   - [ ] b\n\n> > 1. [ ] c\n\n- - - [ ] d\n\n- > - [ ] e',
+    ),
+    '> - [x] a\n>   - [x] b\n\n> > 1. [x] c\n\n- - - [x] d\n\n- > - [x] e',
+  );
+});
+
+test('a list item draws no checkbox where a click would find none', () => {
+  for (const text of ['- `[ ]` code', '-\n  [ ] next line', '- [ ]<b>x</b>'])
+    assert.ok(!md.render(text, {}).includes('type="checkbox"'), text);
+});
+
 test('applyCellToggle flips the nth bracket on a row line', () => {
   const line = '| app | [x] | [ ] |';
   const doc = freshDoc(line);

@@ -303,7 +303,7 @@ edit-toggle loop, plus one syntax decision:
   text while typing. An empty label renders as a clickable task row.
 - **Compound items are first-class.** `1. - [ ] foo` (a numbered item whose
   content is a one-line bullet task list) is valid CommonMark and renders
-  as a task row; toggle (CHECKBOX_RE: (marker, whitespace) x2, box) and
+  as a task row; toggle (CHECKBOX_RE: any quote and list markers, box) and
   Enter continuation (leading marker follows its rule, the rest of the
   prefix continues verbatim with a fresh box) treat it as equivalent
   syntax. Render and toggle path classify the same lines as tasks.

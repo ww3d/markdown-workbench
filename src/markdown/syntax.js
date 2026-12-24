@@ -4,14 +4,13 @@
 // one definition instead of a copy.
 
 // Matches task list items: "- [ ] text", "* [x] text", "1. [X] text", with
-// indentation; the label may be empty. Compound items carry a second list
-// marker between the first marker and the box ("1. - [ ] text",
-// "- 1. [ ] text") - generically (marker, whitespace) x2, box. Group 1
+// indentation; the label may be empty. Any quote and list markers may stand
+// before the item's own marker ("> - [ ] text", "1. - [ ] text"). Group 1
 // spans the whole prefix up to the box, so applyToggle keeps hitting the
-// box character exactly. Must classify the same lines as the render-side
-// task-list plugin.
+// box character exactly. Must match every line the render-side task-list
+// plugin draws a checkbox for.
 const CHECKBOX_RE =
-  /^(\s*(?:[-*+]|\d+[.)])\s+(?:(?:[-*+]|\d+[.)])\s+)?)\[( |x|X)\](\s.*)?$/;
+  /^((?:\s*(?:>|(?:[-*+]|\d+[.)])(?=\s)))*\s*(?:[-*+]|\d+[.)])\s+)\[( |x|X)\](\s.*)?$/;
 
 /**
  * Index, within the line a CHECKBOX_RE match came from, of the box's content
