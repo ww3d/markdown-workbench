@@ -256,6 +256,72 @@ test('numbered lines of a file that is no Markdown stay as they are', () => {
   assert.strictEqual(vscode._applied.length, 0);
 });
 
+test('numbered lines in code, HTML and front matter are never renumbered', async () => {
+  for (const [open, close] of [
+    ['```', '```'],
+    ['<pre>', '</pre>'],
+    ['---', '---'],
+  ]) {
+    const text = [open, '3. a', '9. b', close];
+    vscode._applied.length = 0;
+    typed(new MockDocument(text.join('\n')), 1, 0);
+    assert.strictEqual(vscode._applied.length, 0, `typed number in ${open}`);
+    const editor = editorOn(text.join('\n'), 1, 4);
+    await run('markdownWorkbench.onEnterKey');
+    assert.deepStrictEqual(
+      editor.document.lines,
+      [open, '3. a', '4. ', '9. b', close],
+      `Enter in ${open}`,
+    );
+    for (const [key, before, after] of [
+      ['onTabKey', '7. b', '   7. b'],
+      ['onShiftTabKey', '   7. b', '7. b'],
+    ]) {
+      const code = [open, '1. a', before, '9. c', close];
+      const { document } = editorOn(code.join('\n'), 2, 6);
+      await run(`markdownWorkbench.${key}`);
+      code[2] = after;
+      assert.deepStrictEqual(document.lines, code, `${key} in ${open}`);
+    }
+  }
+});
+
+test('many changed lists in one event parse the document once', () => {
+  const doc = new MockDocument('3. a\n9. b\n\ntext\n\n'.repeat(50));
+  doc.isDirty = true;
+  const { md } = require('../src/render');
+  const parse = md.block.parse;
+  let parses = 0;
+  md.block.parse = function (...args) {
+    parses++;
+    return parse.apply(this, args);
+  };
+  try {
+    vscode._applied.length = 0;
+    vscode._docChangeListener({
+      document: doc,
+      contentChanges: Array.from(
+        { length: 50 },
+        (_, i) => change(i * 5, 0).contentChanges[0],
+      ),
+    });
+  } finally {
+    md.block.parse = parse;
+  }
+  assert.strictEqual(vscode._applied.length, 50);
+  assert.strictEqual(parses, 1);
+});
+
+test('custom markers in a code block keep their type', () => {
+  vscode._config['lists.extraMarkers'] = ['1)', 'a)'];
+  vscode._config['lists.extraMarkersEnabled'] = true;
+  vscode._applied.length = 0;
+  typed(new MockDocument('```\n1) x\nb) y\n```'), 1, 0);
+  delete vscode._config['lists.extraMarkers'];
+  delete vscode._config['lists.extraMarkersEnabled'];
+  assert.strictEqual(vscode._applied.length, 0);
+});
+
 // Without an active text editor every command must neither throw nor edit:
 // the key handlers hand over to the command they replace, sort explains why
 // nothing happened, and the rest simply return.
