@@ -9,6 +9,7 @@
 // measurement loop. Everything below is identical for every bench.
 
 const fs = require('node:fs');
+const os = require('node:os');
 const path = require('node:path');
 const { spawn } = require('node:child_process');
 
@@ -93,8 +94,9 @@ ${driver}
 
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
-// Launch, navigate, poll the page's #prof until it reports, print it. With
-// profile: true it also prints a CPU self-time table (sampling profiler).
+// Launch, navigate, poll the page's #prof until it reports, print and return it.
+// With profile: true it also prints a CPU self-time table (sampling profiler);
+// args are extra switches for the browser.
 async function runPage(html, opts = {}) {
   const chrome = findChrome();
   if (!chrome) {
@@ -104,6 +106,8 @@ async function runPage(html, opts = {}) {
   const port = 9222 + (process.pid % 500);
   const pagePath = path.join(__dirname, `.${opts.name || 'bench'}.html`);
   fs.writeFileSync(pagePath, html);
+  // A profile of its own: Chrome opens no debugging port on the user's.
+  const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'mw-bench-'));
   const proc = spawn(
     chrome,
     [
@@ -113,6 +117,8 @@ async function runPage(html, opts = {}) {
       `--remote-debugging-port=${port}`,
       '--remote-allow-origins=*',
       '--window-size=1400,900',
+      `--user-data-dir=${profile}`,
+      ...(opts.args || []),
       'about:blank',
     ],
     { stdio: 'ignore' },
@@ -173,10 +179,21 @@ async function runPage(html, opts = {}) {
     console.log(`chrome: ${chrome}`);
     console.log(text || '(no result - the page did not finish)');
     if (opts.profile) printProfile(await send('Profiler.stop', {}));
+    return text;
   } finally {
+    const gone = new Promise((r) => proc.once('exit', r));
+    if (proc.exitCode === null && proc.kill('SIGKILL')) await gone;
+    // The browser's child processes let go of the profile a moment later.
     try {
-      proc.kill('SIGKILL');
-    } catch {}
+      fs.rmSync(profile, {
+        recursive: true,
+        force: true,
+        maxRetries: 10,
+        retryDelay: 200,
+      });
+    } catch (e) {
+      console.warn(`The browser profile stays behind: ${e.message}`);
+    }
   }
 }
 

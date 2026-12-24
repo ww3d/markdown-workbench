@@ -45,15 +45,20 @@ Build scripts of dependencies run only where `pnpm-workspace.yaml` allows them
 
 Tests live in `tests/**/*.test.js` (node:test); a folder of product code under
 `src/` has its tests in the same-named folder under `tests/` (e.g.
-`src/clipboard-diff/` -> `tests/clipboard-diff/`). Two folders have no
+`src/clipboard-diff/` -> `tests/clipboard-diff/`). Three folders have no
 counterpart in `src/` because they serve every subject: `tests/helpers/` (test
-infrastructure) and `tests/integration/` (its own layer in a real VS Code). Two
-helpers carry the suites:
+infrastructure), `tests/integration/` (its own layer in a real VS Code) and
+`tests/ui/` (the preview in a real Chromium). Two helpers carry the suites:
 
 - `tests/helpers/vscode-mock.js` - a vscode API mock with editable
   documents and editors, installed via a `Module._load` hook.
 - `tests/helpers/dom-mock.js` - executes the webview `<script>` headlessly
   and exposes listeners, posted messages, body classes and element styles.
+
+`pnpm run test:ui` measures in a real Chromium how the preview opens and closes
+things (`tests/ui/`). It needs a Chrome, Edge or Chromium you already have - set
+`CHROME_BIN` to its path - and is no part of `build.ps1`; run it after a change to
+`media/webview.css` or `media/webview.js`.
 
 Coverage gate (c8, enforced by `build.ps1`): 88% lines, 82% branches,
 78% functions over every file under `src/`.

@@ -102,11 +102,18 @@ function lastIndexAtOrBelow(sorted, value) {
   return ans;
 }
 
+// The system or VS Code asks for less motion. Chromium scrolls smoothly even then, so
+// the script asks itself.
+const lessMotionQuery = window.matchMedia?.('(prefers-reduced-motion: reduce)');
+const lessMotion = () =>
+  !!lessMotionQuery?.matches ||
+  document.body.classList.contains('vscode-reduce-motion');
+
 // Scroll the window to a document-y position. Smooth for deliberate jumps
-// (TOC clicks); instant for the internal anchor links so the source editor
+// (TOC clicks), at once with less motion; instant for the internal anchor links so the source editor
 // mirrors the final position immediately (as before the TOC existed).
 function scrollWindowTo(top, smooth) {
-  if (smooth)
+  if (smooth && !lessMotion())
     window.scrollTo({ top, left: window.scrollX, behavior: 'smooth' });
   else window.scrollTo(window.scrollX, top);
 }
@@ -1073,6 +1080,7 @@ function reflectStickyFolds() {
   if (!links) return;
   for (const link of links) {
     if (link._twistie?.classList) {
+      link._twistie.classList.add('mw-turns');
       link._twistie.classList.toggle(
         'mw-folded',
         foldedIds.has(link.dataset.id),
@@ -1483,6 +1491,7 @@ function renderTocInto(listEl, nodes, headings) {
 // active path.
 function applyTocActive(info) {
   const chain = info.chain;
+  document.body.classList.remove('toc-animating'); // scroll-driven: at once
   if (tocActiveIdx !== info.active) {
     const prev = tocLinks[tocActiveIdx];
     if (prev) prev.classList.toggle('toc-active', false);
@@ -1549,6 +1558,7 @@ function includesIndex(arr, value) {
 // the FAB's aria-expanded.
 function setTocOpen(open) {
   tocOpen = !!open && document.body.classList.contains('toc-fab');
+  if (tocOpen) document.body.classList.add('toc-soft'); // from now on it also fades out
   document.body.classList.toggle('toc-open', tocOpen);
   if (tocFab) tocFab.setAttribute('aria-expanded', tocOpen ? 'true' : 'false');
 }
@@ -1577,7 +1587,10 @@ function updateTocLayout() {
     );
   document.body.classList.toggle('toc-rail', rail);
   document.body.classList.toggle('toc-fab', !rail);
-  if (rail) setTocOpen(false); // leaving fab mode closes any open overlay
+  if (rail) {
+    setTocOpen(false); // leaving fab mode closes any open overlay
+    document.body.classList.remove('toc-soft');
+  }
 }
 
 // Rebuild the TOC from the freshly rendered content (called on every render).
@@ -1601,30 +1614,17 @@ function isChevronClick(e) {
   return !!e.target?.closest?.('.toc-gutter');
 }
 
-// Arm the sublist expand/collapse transition for a manual toggle only. The class
-// enables the grid-template-rows transition (webview.css); a timer clears it so
-// the scroll-driven auto expand/collapse (applyTocActive, hot path) stays instant
-// - never a per-frame animation during a scroll.
-let tocAnimateTimer = null;
-function armTocAnimation() {
-  document.body.classList.add('toc-animating');
-  if (tocAnimateTimer !== null) clearTimeout(tocAnimateTimer);
-  tocAnimateTimer = setTimeout(() => {
-    document.body.classList.remove('toc-animating');
-    tocAnimateTimer = null;
-  }, 250);
-}
-
 // Manual expand/collapse of a TOC branch (#48), sticky against the scroll-spy
 // automatic: what the user opened stays open, what they closed stays closed,
 // until they toggle it again (a re-render resets it). Records the choice so
-// applyTocActive skips this branch. Animated (armTocAnimation) because it is the
-// manual path.
+// applyTocActive skips this branch. Animated because it is the manual path: the class
+// enables the grid-template-rows transition (webview.css) until applyTocActive, the
+// scroll-driven hot path, takes it away - never a per-frame animation during a scroll.
 function toggleTocBranch(idx) {
   const branch = tocBranches[idx];
   if (!branch) return;
   const collapsed = branch.classList.contains('toc-collapsed');
-  armTocAnimation();
+  document.body.classList.add('toc-animating');
   branch.classList.toggle('toc-collapsed', !collapsed);
   if (collapsed) {
     tocManualExpanded.add(idx);
@@ -1873,6 +1873,7 @@ function setLink(link, className, id, idx, text) {
   if (link._id !== id) {
     link.dataset.id = id;
     link._id = id;
+    link._twistie?.classList?.remove('mw-turns'); // another heading: at once
   }
   const idxStr = String(idx);
   if (link.dataset.idx !== idxStr) link.dataset.idx = idxStr;
@@ -2061,14 +2062,14 @@ function positionDropdown(idx) {
     : null;
   if (!seg) return;
   const rect = seg.getBoundingClientRect();
-  dropdown.style.left = `${rect.left || 0}px`;
-  dropdown.style.top = `${rect.bottom || topBarsOffset || 0}px`;
+  dropdown.style.left = `${Math.round(rect.left || 0)}px`; // whole pixels
+  dropdown.style.top = `${Math.round(rect.bottom || topBarsOffset || 0)}px`;
 }
 
 function closeDropdown() {
   if (dropdownIdx < 0) return;
   dropdownIdx = -1;
-  dropdown.innerHTML = '';
+  // The options stay for the fade-out; the next opening replaces them.
   document.body.classList.remove('breadcrumb-dropdown-open');
 }
 

@@ -17,6 +17,22 @@
     )
   );
   --accent: var(--vscode-textLink-foreground, var(--vscode-focusBorder));
+  /* Motion: what opens takes --dur, what closes or only changes its look --dur-fast. */
+  --ease: cubic-bezier(0.2, 0.6, 0.2, 1);
+  --dur: 250ms;
+  --dur-fast: 167ms;
+}
+/* Less motion: everything is there at once. */
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --dur: 0s;
+    --dur-fast: 0s;
+  }
+}
+body.vscode-reduce-motion {
+  /* the same from VS Code's own setting (workbench.reduceMotion) */
+  --dur: 0s;
+  --dur-fast: 0s;
 }
 html {
   scroll-behavior: auto;
@@ -132,7 +148,7 @@ body.minimap-left #minimap {
 }
 #minimap.slider-mouseover #minimap-slider {
   opacity: 0;
-  transition: opacity 0.12s;
+  transition: opacity var(--dur-fast) var(--ease);
 }
 #minimap:hover #minimap-slider {
   background: var(--vscode-minimapSlider-hoverBackground);
@@ -624,12 +640,16 @@ body.has-toc.toc-rail.has-minimap {
 }
 .toc-twistie {
   color: var(--muted); /* size comes from the .codicon base (native 16px) */
-  transition: transform 0.12s ease;
   transform: rotate(0deg); /* collapsed: points right */
+}
+/* Turns only by hand, like the sublist below. */
+body.toc-animating .toc-twistie {
+  transition: transform var(--turn, var(--dur-fast)) var(--ease);
 }
 .toc-item:has(> .toc-sublist-wrap > .toc-sublist:not(.toc-collapsed))
   > .toc-link
   .toc-twistie {
+  --turn: var(--dur);
   transform: rotate(90deg); /* expanded: points down */
 }
 .toc-link:hover {
@@ -649,9 +669,8 @@ body.has-toc.toc-rail.has-minimap {
 /* Sublist indent + expand/collapse animation (docs/DECISIONS.md #43). The
    grid-template-rows 0fr<->1fr technique animates to the content height with no
    magic number; the sublist clips via overflow/min-height. The transition is
-   armed only during a manual toggle (body.toc-animating) so the scroll-driven
-   auto expand/collapse stays instant (no per-frame animation in the hot path),
-   and it honours prefers-reduced-motion. */
+   armed only by a manual toggle (body.toc-animating) so the scroll-driven
+   auto expand/collapse stays instant (no per-frame animation in the hot path). */
 .toc-sublist-wrap {
   display: grid;
   grid-template-rows: 1fr;
@@ -660,12 +679,10 @@ body.has-toc.toc-rail.has-minimap {
   grid-template-rows: 0fr;
 }
 body.toc-animating .toc-sublist-wrap {
-  transition: grid-template-rows 0.18s ease;
+  transition: grid-template-rows var(--dur) var(--ease);
 }
-@media (prefers-reduced-motion: reduce) {
-  body.toc-animating .toc-sublist-wrap {
-    transition: none;
-  }
+body.toc-animating .toc-sublist-wrap:has(> .toc-sublist.toc-collapsed) {
+  transition-duration: var(--dur-fast);
 }
 .toc-sublist {
   padding-left: 0.8em;
@@ -714,9 +731,10 @@ body.toc-animating .toc-sublist-wrap {
      longer - around a second - so a brief drift off the heading does not lose the
      control (hoverIntent). We use ~800ms out. Show stays near-instant (the
      :hover/-folded rule below zeroes the delay). */
+  --turn: var(--dur);
   transition:
-    transform 0.12s ease,
-    opacity 0.15s ease 0.8s;
+    transform var(--turn) var(--ease),
+    opacity var(--dur-fast) var(--ease) 0.8s;
   transform: rotate(90deg); /* unfolded: points down */
 }
 /* Reveal while hovering the heading line (VS Code showFoldingControls: mouseover);
@@ -730,10 +748,11 @@ body.toc-animating .toc-sublist-wrap {
 .mw-fold-toggle.mw-folded {
   opacity: 1;
   transition:
-    transform 0.12s ease,
-    opacity 0.1s ease 0s; /* show near-instant */
+    transform var(--turn) var(--ease),
+    opacity var(--dur-fast) var(--ease); /* show without the grace */
 }
 .mw-fold-toggle.mw-folded {
+  --turn: var(--dur-fast);
   transform: rotate(0deg);
 } /* folded: points right */
 .mw-fold-hidden {
@@ -744,7 +763,7 @@ body.toc-animating .toc-sublist-wrap {
    bar; a click opens the same TOC as a floating card over a dimming backdrop. */
 #toc-fab {
   position: fixed;
-  bottom: 2.4em;
+  bottom: 32px;
   z-index: 6;
   display: none;
   width: 40px;
@@ -763,10 +782,10 @@ body.toc-animating .toc-sublist-wrap {
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.28);
 }
 body.toc-left #toc-fab {
-  left: 1.2em;
+  left: 16px;
 }
 body:not(.toc-left) #toc-fab {
-  right: 1.2em;
+  right: 16px;
 }
 body.has-toc.toc-fab #toc-fab {
   display: inline-flex;
@@ -782,29 +801,67 @@ body.has-toc.toc-fab #toc-fab {
   inset: 0;
   z-index: 6;
   display: none;
+  opacity: 0;
+  pointer-events: none; /* closing: in nobody's way */
   background: rgba(0, 0, 0, 0.35);
+  transition:
+    opacity var(--dur-fast) var(--ease),
+    display var(--dur-fast) allow-discrete;
 }
 body.toc-open #toc-backdrop {
   display: block;
+  opacity: 1;
+  pointer-events: auto;
+  transition-duration: var(--dur);
 }
-body.toc-fab.toc-open #toc {
-  display: flex;
+/* The overlay keeps its place while it fades out, so the place hangs on the fab
+   mode, not on the open state. */
+body.has-toc.toc-fab #toc {
+  opacity: 0;
+  translate: 0 6px; /* comes up from the button */
+  pointer-events: none;
   z-index: 7;
   top: auto;
-  bottom: 4.6em;
-  width: 260px;
-  max-height: 60vh;
+  bottom: 80px; /* the button (32 + 40) and a gap of 8 */
+  box-sizing: border-box;
+  width: 278px;
+  /* Whole pixels, and in a low view a gap of 16 above. */
+  max-height: round(down, min(60vh, 100vh - 96px), 1px);
   border: 1px solid var(--border);
   border-radius: 10px;
   box-shadow: 0 4px 16px rgba(0, 0, 0, 0.35);
 }
-body.toc-fab.toc-open.toc-left #toc {
-  left: 1.2em;
+/* Only once it was opened (webview.js): a view that gets narrow turns the rail into
+   the closed overlay, and that must not flash up and fade. */
+body.toc-fab.toc-soft #toc {
+  transition:
+    opacity var(--dur-fast) var(--ease),
+    translate var(--dur-fast) var(--ease),
+    display var(--dur-fast) allow-discrete;
+}
+body.toc-fab.toc-open #toc {
+  display: flex;
+  opacity: 1;
+  translate: none;
+  pointer-events: auto;
+  transition-duration: var(--dur);
+}
+body.toc-fab.toc-left #toc {
+  left: 16px;
   right: auto;
 }
-body.toc-fab.toc-open:not(.toc-left) #toc {
-  right: 1.2em;
+body.toc-fab:not(.toc-left) #toc {
+  right: 16px;
   left: auto;
+}
+@starting-style {
+  body.toc-open #toc-backdrop {
+    opacity: 0;
+  }
+  body.toc-fab.toc-open #toc {
+    opacity: 0;
+    translate: 0 6px;
+  }
 }
 
 /* Breadcrumb + sticky-scroll stack (docs/DECISIONS.md #33). Two fixed bars
@@ -977,12 +1034,19 @@ body.has-sticky #sticky-scroll {
 }
 .sticky-twistie {
   color: var(--muted);
-  transition: transform 0.12s ease;
   transform: rotate(90deg); /* unfolded: points down */
 }
 .sticky-twistie.mw-folded {
   transform: rotate(0deg);
 } /* folded: points right */
+/* Only a fold turns it (webview.js): a row that scrolling gives to another heading
+   shows that heading's state at once. */
+.sticky-twistie.mw-turns {
+  transition: transform var(--dur) var(--ease);
+}
+.sticky-twistie.mw-turns.mw-folded {
+  transition-duration: var(--dur-fast);
+}
 .sticky-level-1 {
   font-size: 1.05em;
 }
@@ -1020,9 +1084,26 @@ body.has-sticky #sticky-scroll {
   );
   box-shadow: 0 4px 16px rgba(0, 0, 0, 0.35);
   font-size: 0.82em;
+  opacity: 0;
+  translate: 0 -6px; /* comes down from its segment */
+  pointer-events: none; /* closing: in nobody's way */
+  transition:
+    opacity var(--dur-fast) var(--ease),
+    translate var(--dur-fast) var(--ease),
+    display var(--dur-fast) allow-discrete;
 }
 body.breadcrumb-dropdown-open #breadcrumb-dropdown {
   display: flex;
+  opacity: 1;
+  translate: none;
+  pointer-events: auto;
+  transition-duration: var(--dur);
+}
+@starting-style {
+  body.breadcrumb-dropdown-open #breadcrumb-dropdown {
+    opacity: 0;
+    translate: 0 -6px;
+  }
 }
 .breadcrumb-option {
   display: block;

@@ -257,7 +257,8 @@ A visible in-document TOC, built on the heading anchors (DECISIONS.md #31/#32).
   sticky against the scroll-spy automatic (DECISIONS.md #35). [erfuellt]
 - **FAB/overlay** - when the viewport is too narrow for the rail beside the
   content, a floating button opens the same TOC in an overlay (backdrop click /
-  Escape to close). [erfuellt]
+  Escape to close). [erfuellt] It opens and closes softly, like the breadcrumb
+  picker (DECISIONS.md #49). [erfuellt]
 - **Rail vs. FAB** is content-relative (`railFits`: viewport >= content
   max-width + rail reserve + the opposite-side rail/gutter), live via a
   `ResizeObserver`; [teilweise backlog] steht: the `railFits` formula (tested)

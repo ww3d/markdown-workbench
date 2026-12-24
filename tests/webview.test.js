@@ -842,7 +842,7 @@ test('the fold chevron is a fixed in-heading column that hides on a grace delay 
   );
   assert.match(
     ruleBody('.mw-fold-toggle'),
-    /opacity\s*0\.15s\s*ease\s*0\.8s/,
+    /opacity\s*var\(--dur-fast\)\s*var\(--ease\)\s*0\.8s/,
     'hides after a long (~800ms) hover-out grace',
   );
   assert.match(
@@ -1930,10 +1930,12 @@ test('the FAB opens the overlay and Escape closes it', () => {
   r.send({ type: 'config', maxWidth: '980px', minimap: MM(), toc: tocCfg() });
   r.send({ type: 'render', html: '<h1 id="a">A</h1>' });
   assert.strictEqual(r.state.bodyClasses['toc-fab'], true);
+  assert.ok(!r.state.bodyClasses['toc-soft'], 'nothing to fade out yet');
   r.state.els['toc-fab']._listeners.click();
   assert.strictEqual(r.state.bodyClasses['toc-open'], true);
   r.state.listeners.document.keydown({ key: 'Escape' });
   assert.strictEqual(r.state.bodyClasses['toc-open'], false);
+  assert.strictEqual(r.state.bodyClasses['toc-soft'], true, 'it fades out');
 });
 
 test('the backdrop click closes the overlay', () => {
@@ -2869,11 +2871,6 @@ test('the TOC sublist expand/collapse is animated only on a manual toggle (#44 P
     /transition:\s*grid-template-rows/,
     'the transition is gated to a manual toggle',
   );
-  assert.match(
-    CSS,
-    /prefers-reduced-motion:\s*reduce[\s\S]*?body\.toc-animating\s*\.toc-sublist-wrap\s*\{\s*transition:\s*none/,
-    'reduced-motion disables the animation',
-  );
   // The sublist clips during the collapse so the rows do not spill.
   assert.match(
     CSS,
@@ -2897,6 +2894,25 @@ test('a manual TOC toggle arms the animation flag; the scroll-driven auto path d
     true,
     'a manual toggle animates',
   );
+  r.window.scrollY = 0;
+  r.state.listeners.window.scroll(); // the next scroll-driven change: at once
+  assert.strictEqual(r.state.bodyClasses['toc-animating'], false);
+});
+
+test('opening takes 250 ms, closing 167 ms, less motion none, and no rule names a time of its own', () => {
+  assert.match(ruleBody(':root'), /--dur:\s*250ms/);
+  assert.match(ruleBody(':root'), /--dur-fast:\s*167ms/);
+  assert.match(
+    CSS,
+    /prefers-reduced-motion:\s*reduce\)\s*\{\s*:root\s*\{\s*--dur:\s*0s;\s*--dur-fast:\s*0s;/,
+  );
+  assert.match(
+    ruleBody('body.vscode-reduce-motion'),
+    /--dur:\s*0s;\s*--dur-fast:\s*0s/,
+    'and so does the setting of VS Code',
+  );
+  const times = CSS.replace(/--dur(-fast)?:[^;]*;/g, '').match(/[\d.]+m?s\b/g);
+  assert.deepStrictEqual(times, ['0.8s'], 'only the grace of the fold chevron');
 });
 
 test('the TOC highlight delta marks the active path and re-collapses on the way out', () => {

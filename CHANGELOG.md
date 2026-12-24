@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.36.0
+
+- New: the breadcrumb picker, the table of contents over a narrow view and its
+  branches open softly in 250 ms and close in 167 ms (#293). They can be used from
+  the first frame, and a fast open-close-open does not jump. Scrolling, sorting and
+  folding a section stay instant; arrows no longer turn just because of scrolling.
+- With "reduce motion" in the system or in VS Code everything is there at once, now also a jump
+  to a heading.
+- Fixed: the table of contents over a narrow view covered the upper edge of its
+  button; it now stands above it, in line with it.
+- Development: `pnpm run test:ui` measures this in a real Chromium.
+
 ## 0.35.1
 
 - Fixed: a Git diff showed two swap buttons after the first swap; "Swap Diff
