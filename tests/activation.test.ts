@@ -224,6 +224,56 @@ test('toggleCell message flips the table cell bracket', async () => {
   assert.strictEqual(applied.text, 'x', 'checked: true writes the tick');
 });
 
+test('a click in a preview that is behind the document changes no other line', async () => {
+  const { vscode, doc, panel } = await setup();
+  await provider(vscode).resolveCustomTextEditor(doc, panel);
+  vscode.workspace.textDocuments.push(doc);
+  send(panel, { type: 'ready' });
+  const lastVersion = () => defined(panel.messages.at(-1), 'message').version;
+  const shown = lastVersion();
+  assert.strictEqual(typeof shown, 'number');
+  const insert = async (line: number, text: string) => {
+    const edit = new vscode.WorkspaceEdit();
+    edit.insert(doc.uri, new Position(line, 0), text);
+    await vscode.workspace.applyEdit(edit);
+  };
+  const clicks = (version: number | undefined) => {
+    vscode._applied.length = 0;
+    send(panel, { type: 'toggle', lines: [0], checked: true, version });
+    send(panel, {
+      type: 'toggleCell',
+      line: 4,
+      idx: 0,
+      checked: true,
+      version,
+    });
+    return vscode._applied.length;
+  };
+  await insert(1, 'text without a new line');
+  assert.strictEqual(clicks(shown), 2, 'every line is where it was');
+  assert.strictEqual(clicks(shown), 2, 'a toggle outdates no other one');
+  await insert(4, '| [ ] ');
+  assert.strictEqual(clicks(shown), 1, 'the table row has another box now');
+  await insert(0, '- [ ] new first task\n');
+  assert.strictEqual(clicks(shown), 0, 'the lines moved since');
+  assert.strictEqual(clicks(lastVersion()), 1, 'list task of the new line 0');
+});
+
+test('a click in a restored view the host has not confirmed yet changes nothing', async () => {
+  const { vscode, doc, panel } = await setup();
+  await provider(vscode).resolveCustomTextEditor(doc, panel);
+  // The version a restored view carries (src/webview/restore/restore.ts).
+  send(panel, { type: 'toggle', lines: [0], checked: true, version: -1 });
+  send(panel, {
+    type: 'toggleCell',
+    line: 4,
+    idx: 0,
+    checked: true,
+    version: -1,
+  });
+  assert.strictEqual(vscode._applied.length, 0);
+});
+
 test('document change re-renders, other documents do not', async () => {
   const { vscode, doc, panel } = await setup();
   await provider(vscode).resolveCustomTextEditor(doc, panel);

@@ -1,6 +1,6 @@
 /* FAB + overlay (narrow view). The button sits on the TOC side above the hint
    bar; a click opens the same TOC as a floating card over a dimming backdrop. */
-#toc-fab {
+body > #toc-fab {
   position: fixed;
   bottom: 2.4em;
   z-index: 6;
@@ -20,32 +20,32 @@
   cursor: pointer;
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.28);
 }
-#toc-fab:hover {
+body > #toc-fab:hover {
   background: var(
     --vscode-button-hoverBackground,
     var(--vscode-list-hoverBackground)
   );
 }
-body.toc-left #toc-fab {
+body.toc-left > #toc-fab {
   left: 1.2em;
 }
-body:not(.toc-left) #toc-fab {
+body:not(.toc-left) > #toc-fab {
   right: 1.2em;
 }
-body.has-toc.toc-fab #toc-fab {
+body.has-toc.toc-fab > #toc-fab {
   display: inline-flex;
 }
-#toc-backdrop {
+body > #toc-backdrop {
   position: fixed;
   inset: 0;
   z-index: 6;
   display: none;
   background: rgba(0, 0, 0, 0.35);
 }
-body.toc-open #toc-backdrop {
+body.toc-open > #toc-backdrop {
   display: block;
 }
-body.toc-fab.toc-open #toc {
+body.toc-fab.toc-open > #toc {
   display: flex;
   z-index: 7;
   top: auto;
@@ -56,11 +56,11 @@ body.toc-fab.toc-open #toc {
   border-radius: 10px;
   box-shadow: 0 4px 16px rgba(0, 0, 0, 0.35);
 }
-body.toc-fab.toc-open.toc-left #toc {
+body.toc-fab.toc-open.toc-left > #toc {
   left: 1.2em;
   right: auto;
 }
-body.toc-fab.toc-open:not(.toc-left) #toc {
+body.toc-fab.toc-open:not(.toc-left) > #toc {
   right: 1.2em;
   left: auto;
 }

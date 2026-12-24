@@ -41,7 +41,7 @@ body.has-breadcrumb {
 
 /* contain: layout paint isolates the bars' relayout/repaint from the document,
    so a per-scroll content update inside them cannot dirty the page's layout. */
-#breadcrumb {
+body > #breadcrumb {
   position: fixed;
   top: 0;
   z-index: 4;
@@ -61,7 +61,7 @@ body.has-breadcrumb {
   border-bottom: 1px solid var(--border);
   contain: layout paint;
 }
-body.has-breadcrumb #breadcrumb {
+body.has-breadcrumb > #breadcrumb {
   display: flex;
 }
 /* Every segment is the same fixed-height flex box (highlighted or not, short
@@ -111,7 +111,7 @@ body.has-breadcrumb #breadcrumb {
   user-select: none;
 }
 
-#sticky-scroll {
+body > #sticky-scroll {
   position: fixed;
   top: var(--breadcrumb-height, 0px);
   z-index: 4;
@@ -128,7 +128,7 @@ body.has-breadcrumb #breadcrumb {
   border-bottom: 1px solid var(--border);
   contain: layout paint; /* isolate per-scroll row updates from the page layout */
 }
-body.has-sticky #sticky-scroll {
+body.has-sticky > #sticky-scroll {
   display: flex;
 }
 /* Fixed row height (22px, matches STICKY_ROW_HEIGHT_PX in geometry.ts) so the
@@ -194,7 +194,7 @@ body.has-sticky #sticky-scroll {
 
 /* Sibling picker: a floating card opened from a breadcrumb segment, above every
    other layer (TOC overlay included) so it is never clipped. */
-#breadcrumb-dropdown {
+body > #breadcrumb-dropdown {
   position: fixed;
   z-index: 8;
   display: none;
@@ -213,7 +213,7 @@ body.has-sticky #sticky-scroll {
   box-shadow: 0 4px 16px rgba(0, 0, 0, 0.35);
   font-size: 0.82em;
 }
-body.breadcrumb-dropdown-open #breadcrumb-dropdown {
+body.breadcrumb-dropdown-open > #breadcrumb-dropdown {
   display: flex;
 }
 .breadcrumb-option {

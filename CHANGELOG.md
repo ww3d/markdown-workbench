@@ -49,6 +49,40 @@
 - 15 new settings under `markdownWorkbench.tables.*` switch each part on or
   off.
 
+## 0.35.2
+
+- Fixed: undoing or redoing a changed list number renumbered the list again,
+  which dropped every step still to be redone; a file whose list numbers changed
+  on disk was renumbered while it was loaded and stood there as unsaved; a
+  switch between LF and CRLF renumbered it, too. Only a number you type yourself
+  moves the numbers below it now.
+- Fixed: changing a number at the start of a line renumbered the lines below it
+  in every kind of file, e.g. in a script, a log or YAML. It is Markdown only now.
+- Fixed: numbered lines inside a fenced code block, an HTML block or front matter
+  were renumbered like a list, by a changed number and by Enter, Tab and
+  Shift+Tab. Their numbers stay as they are now.
+- Fixed: a click on a table checkbox changed another place of the row when an
+  earlier `[ ]` or `[x]` there was no checkbox, e.g. a link named `x`, an escaped
+  bracket or an HTML attribute.
+- Fixed: a click on a task in a block quote (`> - [ ] a`) or behind three list
+  markers (`- - - [ ] a`) did nothing. Where a click could not work - code
+  (`` - `[ ]` ``), a missing space after the box, a box on the line below the
+  marker - the preview shows the text instead of a dead checkbox.
+- Fixed: a click in the preview while an edit elsewhere had just added or removed
+  lines ticked a neighbouring task. Such a click is dropped now, and a selection
+  of several tasks ends once they stand on other lines.
+- Fixed: a heading named like a part of the preview was invisible or misshapen,
+  e.g. `# TOC`, `# Minimap` or `# Breadcrumb`.
+- Fixed: HTML in a document could end its preview - a `<meta http-equiv="refresh">`,
+  a submitted form or a click on an image map left an error page, an element named
+  like a browser function (`<img name="createElement">`) stopped every update.
+- Fixed: very long input failed with an error - the preview of a custom-marker
+  list of some ten thousand items, "Apply Candidate" for a placeholder and
+  Shift+Tab for a selection of more than a hundred thousand lines. Tab and
+  Shift+Tab no longer take seconds on a selection of that size.
+- Fixed: bold, italic and code failed with "Overlapping ranges are not allowed!"
+  when two cursors were in the same word.
+
 ## 0.35.1
 
 - Fixed: a Git diff showed two swap buttons after the first swap; "Swap Diff

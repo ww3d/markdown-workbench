@@ -15,6 +15,7 @@ import {
   listCheckboxTarget,
   sendCfg,
 } from '../../helpers/webview-fixtures.ts';
+import type { Target } from '../../helpers/webview-fixtures.ts';
 import type { WebviewToHost } from '../../../src/webview/protocol.ts';
 
 // The last message the webview posted; none fails the test by name.
@@ -105,6 +106,58 @@ test('batch select (Ctrl/Shift) fires from the checkbox, never from the label', 
     before,
     'membership batch posts no toggle',
   );
+});
+
+test('a toggle carries the document version of the render it was clicked in', async () => {
+  const r = await startWebview();
+  r.send({ type: 'render', html: '<p>a</p>', version: 7 });
+  r.send({ type: 'render', html: '<p>a</p>', version: 8 }); // same HTML, no rebuild
+  const clickVersion = (target: Target) => {
+    fireClick(r, target);
+    const msg = lastPosted(r.state.posted);
+    assert.ok(msg.type === 'toggle' || msg.type === 'toggleCell');
+    return msg.version;
+  };
+  assert.strictEqual(clickVersion(listCheckboxTarget(3, false)), 8);
+  assert.strictEqual(clickVersion(cellCheckboxTarget(4, 0, false)), 8);
+});
+
+test('the batch selection ends when an edit puts other tasks on its lines', async () => {
+  const r = await startWebview();
+  const { selection } = await r.load('tasks/selection.ts');
+  let tasks: unknown[] = [];
+  byId(r, 'content').querySelectorAll = (s) => (s === 'li.task' ? tasks : []);
+  const show = (html: string, byLine: Record<string, string>) => {
+    const morph = Reflect.get(globalThis, 'morphdom');
+    Reflect.set(globalThis, 'morphdom', () => {
+      tasks = Object.entries(byLine).map(([line, textContent]) => ({
+        dataset: { line },
+        textContent,
+        classList: { toggle() {} },
+      }));
+    });
+    try {
+      r.send({ type: 'render', html });
+    } finally {
+      Reflect.set(globalThis, 'morphdom', morph);
+    }
+  };
+  const select = () =>
+    fireClick(r, listCheckboxTarget(5, false), { ctrlKey: true });
+  show('0', { 2: 'a', 5: 'b' });
+  select();
+  show('1', { 2: 'a changed', 5: 'b' });
+  assert.deepStrictEqual([...selection], [5], 'same task: kept');
+  show('2', { 3: 'a changed', 6: 'b' });
+  assert.strictEqual(selection.size, 0, 'moved to another line');
+  show('3', { 2: 'a', 5: 'b' });
+  select();
+  show('4', { 2: 'b', 5: 'a' });
+  assert.strictEqual(selection.size, 0, 'swapped with another task');
+  // Shift+click finds no anchor any more and toggles like a plain click.
+  fireClick(r, listCheckboxTarget(2, false), { shiftKey: true });
+  assert.strictEqual(selection.size, 0);
+  assert.strictEqual(lastPosted(r.state.posted).type, 'toggle');
 });
 
 test('Escape clears the batch selection (regression)', async () => {

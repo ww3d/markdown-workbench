@@ -75,6 +75,20 @@ test('Tab on a markerless line with no stops indents by a tab-size step', async 
   assert.strictEqual(editor.document.lines[0], '    plain');
 });
 
+test('Shift+Tab outdents a selection of any length', async () => {
+  const n = 200000;
+  const editor = editorOn('    x\n'.repeat(n), 0, 0, n - 1, 5);
+  let ops = 0;
+  // Counts the edits only: applying them line by line is the mock's cost.
+  const edit = (cb: (b: { replace(): void }) => void) => {
+    cb({ replace: () => ops++ });
+    return Promise.resolve(true);
+  };
+  Object.assign(editor, { edit });
+  await onShiftTabKey();
+  assert.strictEqual(ops, n);
+});
+
 test('Shift+Tab un-nests and stops at column zero', async () => {
   const editor = editorOn('  - item', 0, 4);
   await onShiftTabKey();

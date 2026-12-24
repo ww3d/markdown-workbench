@@ -190,20 +190,23 @@ test('the rail reserves body padding on the TOC side', () => {
 
 test('the FAB and overlay are hidden until their body classes are set', () => {
   const css = sheet('toc/rail.css', 'toc/fab.css');
-  assert.match(css.ruleBody('#toc'), /display:\s*none/);
-  assert.match(css.ruleBody('#toc-fab'), /display:\s*none/);
-  assert.match(css.ruleBody('#toc-backdrop'), /display:\s*none/);
-  assert.match(css.ruleBody('body.has-toc.toc-rail #toc'), /display:\s*flex/);
+  assert.match(css.ruleBody('body > #toc'), /display:\s*none/);
+  assert.match(css.ruleBody('body > #toc-fab'), /display:\s*none/);
+  assert.match(css.ruleBody('body > #toc-backdrop'), /display:\s*none/);
+  assert.match(css.ruleBody('body.has-toc.toc-rail > #toc'), /display:\s*flex/);
   assert.match(
-    css.ruleBody('body.has-toc.toc-fab #toc-fab'),
+    css.ruleBody('body.has-toc.toc-fab > #toc-fab'),
     /display:\s*inline-flex/,
   );
-  assert.match(css.ruleBody('body.toc-open #toc-backdrop'), /display:\s*block/);
+  assert.match(
+    css.ruleBody('body.toc-open > #toc-backdrop'),
+    /display:\s*block/,
+  );
 });
 
 test('the TOC rail is layout/paint contained like the top bars', () => {
   assert.match(
-    sheet('toc/rail.css').ruleBody('#toc'),
+    sheet('toc/rail.css').ruleBody('body > #toc'),
     /contain:\s*layout\s+paint/,
   );
 });

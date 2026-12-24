@@ -349,33 +349,36 @@ test('the breadcrumb reserves body top padding from its computed height', () => 
 
 test('the sticky stack sits directly below the breadcrumb', () => {
   assert.match(
-    css.ruleBody('#sticky-scroll'),
+    css.ruleBody('body > #sticky-scroll'),
     /top:\s*var\(--breadcrumb-height/,
   );
 });
 
 test('both bars and the picker are hidden until their body classes are set', () => {
-  assert.match(css.ruleBody('#breadcrumb'), /display:\s*none/);
-  assert.match(css.ruleBody('#sticky-scroll'), /display:\s*none/);
-  assert.match(css.ruleBody('#breadcrumb-dropdown'), /display:\s*none/);
+  assert.match(css.ruleBody('body > #breadcrumb'), /display:\s*none/);
+  assert.match(css.ruleBody('body > #sticky-scroll'), /display:\s*none/);
+  assert.match(css.ruleBody('body > #breadcrumb-dropdown'), /display:\s*none/);
   assert.match(
-    css.ruleBody('body.has-breadcrumb #breadcrumb'),
+    css.ruleBody('body.has-breadcrumb > #breadcrumb'),
     /display:\s*flex/,
   );
   assert.match(
-    css.ruleBody('body.has-sticky #sticky-scroll'),
+    css.ruleBody('body.has-sticky > #sticky-scroll'),
     /display:\s*flex/,
   );
   assert.match(
-    css.ruleBody('body.breadcrumb-dropdown-open #breadcrumb-dropdown'),
+    css.ruleBody('body.breadcrumb-dropdown-open > #breadcrumb-dropdown'),
     /display:\s*flex/,
   );
 });
 
 test('the bars fill the content region via insets that clear the minimap and TOC rail', () => {
-  assert.match(css.ruleBody('#breadcrumb'), /left:\s*var\(--bar-inset-left\)/);
   assert.match(
-    css.ruleBody('#breadcrumb'),
+    css.ruleBody('body > #breadcrumb'),
+    /left:\s*var\(--bar-inset-left\)/,
+  );
+  assert.match(
+    css.ruleBody('body > #breadcrumb'),
     /right:\s*var\(--bar-inset-right\)/,
   );
   assert.match(
@@ -441,19 +444,27 @@ test('the layers stack in the documented z-index order', () => {
   const z = (selector: string) =>
     Number(layers.ruleBody(selector).match(/z-index:\s*(\d+)/)?.[1]);
   const order = [
-    z('#breadcrumb-dropdown'),
-    z('body.toc-fab.toc-open #toc'),
-    z('#toc-fab'),
-    z('#minimap'),
-    z('#breadcrumb'),
+    z('body > #breadcrumb-dropdown'),
+    z('body.toc-fab.toc-open > #toc'),
+    z('body > #toc-fab'),
+    z('body > #minimap'),
+    z('body > #breadcrumb'),
     z('th'),
   ];
   assert.deepStrictEqual(order, [8, 7, 6, 5, 4, 2]);
   assert.strictEqual(
-    z('#toc-backdrop'),
-    z('#toc-fab'),
+    z('body > #toc-backdrop'),
+    z('body > #toc-fab'),
     'backdrop with the FAB',
   );
-  assert.strictEqual(z('#toc'), z('#minimap'), 'TOC rail with the minimap');
-  assert.strictEqual(z('#sticky-scroll'), z('#breadcrumb'), 'both top bars');
+  assert.strictEqual(
+    z('body > #toc'),
+    z('body > #minimap'),
+    'TOC rail with the minimap',
+  );
+  assert.strictEqual(
+    z('body > #sticky-scroll'),
+    z('body > #breadcrumb'),
+    'both top bars',
+  );
 });
