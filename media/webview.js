@@ -16,8 +16,9 @@ let previewCfg = {
   taskRowTextCursor: false,
   previewSort: true,
 };
-// Source document version of the last render: a sortTable message carries it so
-// the host can drop a click made on an outdated view (docs/DECISIONS.md #49).
+// Source document version of the last render: toggle, toggleCell and sortTable
+// carry it so the host can drop a click made on an outdated view
+// (docs/DECISIONS.md #49).
 let docVersion;
 // The last sort sent from a header button; a second click on the same column
 // sorts it the other way round.
@@ -253,6 +254,31 @@ function sourceLineAtTop() {
 // state) is kept, so switching back to the preview tab never rebuilds (#44 P2).
 let lastRenderedHtml = null;
 
+// HTML of the document that would act on the view instead of being shown in it.
+// A refresh, a form or an image map navigates the view away, which leaves an
+// error page (VS Code only takes over the click on an <a>). An element with a
+// name takes the place of the document's own member of that name: after
+// <img name="createElement"> no render works any more. A form does the same with
+// the names of its fields, so its content moves into a plain element; a range
+// reads it without asking the form itself.
+function disarmHtml(root) {
+  for (const el of root.querySelectorAll('meta[http-equiv]')) el.remove();
+  for (const el of root.querySelectorAll('area')) el.removeAttribute('href');
+  for (const el of root.querySelectorAll('img, embed, iframe, object')) {
+    el.removeAttribute('name');
+    if (el.tagName === 'OBJECT') el.removeAttribute('id'); // named by its id too
+  }
+  for (const form of root.querySelectorAll('form')) {
+    const plain = document.createElement('div');
+    const range = document.createRange();
+    range.selectNodeContents(form);
+    plain.appendChild(range.extractContents());
+    range.selectNode(form);
+    range.deleteContents();
+    range.insertNode(plain);
+  }
+}
+
 window.addEventListener('message', (e) => {
   if (e.data.type === 'render') {
     docVersion = e.data.version;
@@ -267,9 +293,17 @@ window.addEventListener('message', (e) => {
     // morphdom's its DOM). Fold state is re-asserted on the live tree by applyFolds.
     const incoming = document.createElement('div');
     incoming.innerHTML = e.data.html;
+    disarmHtml(incoming);
     convertInternalAnchors(incoming); // in-page [..](#id) links -> buttons, so no native #id jump (#44)
     injectFoldToggles(incoming); // a fold control on each foldable heading (#44 P2)
+    const markedBefore = markedTasks();
     morphdom(content, incoming, { childrenOnly: true }); // patch #content's children in place
+    // Selection and anchor are source lines: once other tasks stand there, they
+    // would mark - and toggle - tasks nobody selected.
+    if (markedTasks() !== markedBefore) {
+      selection.clear();
+      anchor = null;
+    }
     applyFolds(true); // re-apply persisted folds in full (morphdom synced our classes away)
     lineMetrics.collect(); // cache the new [data-line] tops for the scroll-sync hot path
     applySelection();
@@ -328,6 +362,21 @@ function tasks() {
   return [...content.querySelectorAll('li.task')];
 }
 
+function taskLines() {
+  return tasks().map((li) => Number(li.dataset.line));
+}
+
+// What the selection and the anchor stand for: the lines of all tasks and the
+// text of the marked ones. '' while nothing is marked.
+function markedTasks() {
+  if (!selection.size && anchor === null) return '';
+  const marked = tasks().filter((li) => {
+    const line = Number(li.dataset.line);
+    return line === anchor || selection.has(line);
+  });
+  return JSON.stringify([taskLines(), marked.map((li) => li.textContent)]);
+}
+
 function applySelection() {
   for (const li of tasks()) {
     li.classList.toggle('selected', selection.has(Number(li.dataset.line)));
@@ -382,6 +431,7 @@ function postCellToggle(box) {
     line: Number(box.dataset.line),
     idx: Number(box.dataset.idx),
     checked: !box.hasAttribute('checked'),
+    version: docVersion,
   });
 }
 
@@ -408,7 +458,12 @@ function toggleListTask(li) {
   anchor = line;
   const newState = li.dataset.checked !== 'true';
   const lines = selection.has(line) ? [...selection] : [line];
-  vscode.postMessage({ type: 'toggle', lines, checked: newState });
+  vscode.postMessage({
+    type: 'toggle',
+    lines,
+    checked: newState,
+    version: docVersion,
+  });
 }
 
 // Batch gestures live on the checkbox only (#15): Shift = range, Ctrl/Meta =
@@ -418,7 +473,7 @@ function batchSelectListTask(li, e) {
   const line = Number(li.dataset.line);
   if (e.shiftKey && anchor !== null) {
     // Range select between anchor and clicked task (document order).
-    const lines = tasks().map((t) => Number(t.dataset.line));
+    const lines = taskLines();
     const a = lines.indexOf(anchor),
       b = lines.indexOf(line);
     if (a !== -1 && b !== -1) {

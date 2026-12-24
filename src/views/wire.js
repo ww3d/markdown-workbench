@@ -61,9 +61,24 @@ function wireWebview(document, webviewPanel, closeWithDocument) {
     webviewPanel.webview.postMessage({
       type: 'render',
       html: md.render(document.getText(), configuredRenderEnv()),
-      // Echoed back by sortTable, so a click on an outdated view is dropped.
+      // Echoed back by the toggles and sortTable, so a click on an outdated
+      // view is dropped.
       version: document.version,
     });
+  };
+  // A toggle names a source line, and a table checkbox its place on it, as the
+  // view knows them. While a render is under way the view is behind the document;
+  // a toggle that may hit another place by now is dropped.
+  let linesMovedAt = 0; // document version that last added or removed a line
+  const editedAt = new Map(); // line -> version that last edited it, since then
+  const noteChanges = (changes) => {
+    if (changes.some(movesLines)) {
+      linesMovedAt = document.version;
+      editedAt.clear();
+      return;
+    }
+    for (const c of changes)
+      if (!flipsBox(c)) editedAt.set(c.range.start.line, document.version);
   };
 
   const subs = [];
@@ -76,6 +91,7 @@ function wireWebview(document, webviewPanel, closeWithDocument) {
   subs.push(
     vscode.workspace.onDidChangeTextDocument((e) => {
       if (e.document.uri.toString() === document.uri.toString()) {
+        noteChanges(e.contentChanges || []);
         post();
       }
     }),
@@ -137,8 +153,11 @@ function wireWebview(document, webviewPanel, closeWithDocument) {
 
   webviewPanel.webview.onDidReceiveMessage((msg) => {
     if (msg.type === 'toggle') {
+      if (msg.version < linesMovedAt) return;
       applyToggle(document, msg.lines, msg.checked);
     } else if (msg.type === 'toggleCell') {
+      if (msg.version < linesMovedAt) return;
+      if (msg.version < editedAt.get(msg.line)) return;
       applyCellToggle(document, msg.line, msg.idx, msg.checked);
     } else if (msg.type === 'sortTable') {
       sortTableMessage(document, msg);
@@ -177,6 +196,18 @@ function wireWebview(document, webviewPanel, closeWithDocument) {
       }
     }
   });
+}
+
+// Whether a content change adds or removes a line break.
+function movesLines({ range, text }) {
+  return range.start.line !== range.end.line || /[\r\n]/.test(text);
+}
+
+// Whether a content change is the size of a toggle: one character for a box
+// content. It leaves every checkbox of the line where it is.
+function flipsBox({ range, text }) {
+  const length = range.end.character - range.start.character;
+  return length === 1 && /^[ xX]$/.test(text);
 }
 
 module.exports = {

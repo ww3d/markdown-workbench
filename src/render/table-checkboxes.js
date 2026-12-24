@@ -1,13 +1,30 @@
 // Checkboxes inside table cells: "[ ]" / "[x]" in a td becomes a clickable
 // checkbox. A table row is a single source line that can hold several
 // checkboxes, so each one carries the row line plus its occurrence index on
-// that line for the surgical toggle.
+// that line for the surgical toggle. The index counts every "[ ]" / "[x]" of
+// the source line, also those that are no checkbox (code, a link's text, an
+// escaped or HTML one), so the toggle finds the place by counting alone.
 const CELL_BOX_RE = /\[( |x|X)\]/g;
 
+// Offsets of the boxes in an inline token's source, per its children array: the
+// tokens carry no positions. Last in the inline chain, so it only sees a "["
+// that no other rule (link, escape, code, HTML) took; it never consumes one.
+const boxOffsets = new WeakMap();
+function recordBoxOffset(state, silent) {
+  if (silent || state.src[state.pos] !== '[') return false;
+  if (!/^\[[ xX]\]$/.test(state.src.slice(state.pos, state.pos + 3)))
+    return false;
+  const offsets = boxOffsets.get(state.tokens);
+  if (offsets) offsets.push(state.pos);
+  else boxOffsets.set(state.tokens, [state.pos]);
+  return false;
+}
+
 function tableCheckboxPlugin(md) {
+  md.inline.ruler.push('box-offsets', recordBoxOffset);
   md.core.ruler.after('inline', 'table-checkboxes', (state) => {
     let rowLine = null;
-    let rowIdx = 0; // occurrence counter within the current source line
+    let rowIdx = 0; // occurrences on the source line before the current cell
     let inCell = false;
     for (const token of state.tokens) {
       if (token.type === 'tr_open') {
@@ -25,8 +42,25 @@ function tableCheckboxPlugin(md) {
         token.children
       ) {
         const out = [];
-        for (const child of token.children) {
-          if (child.type !== 'text' || !CELL_BOX_RE.test(child.content)) {
+        const written = [...token.content.matchAll(CELL_BOX_RE)];
+        const offsets = (boxOffsets.get(token.children) || []).values();
+        let k = -1; // index in `written` of the box converted last
+        const nextIndex = () => {
+          const at = offsets.next().value;
+          do k++;
+          while (written[k].index !== at);
+          return rowIdx + k;
+        };
+        for (const [i, child] of token.children.entries()) {
+          // The text of a bare address is the address, "[x]" in it included.
+          const before = token.children[i - 1];
+          const address =
+            before?.type === 'link_open' && before.info === 'auto';
+          if (
+            address ||
+            child.type !== 'text' ||
+            !CELL_BOX_RE.test(child.content)
+          ) {
             out.push(child);
             continue;
           }
@@ -46,7 +80,7 @@ function tableCheckboxPlugin(md) {
               ' data-line="' +
               rowLine +
               '" data-idx="' +
-              rowIdx++ +
+              nextIndex() +
               '" tabindex="-1">';
             out.push(box);
             last = m.index + m[0].length;
@@ -58,6 +92,7 @@ function tableCheckboxPlugin(md) {
           }
         }
         token.children = out;
+        rowIdx += written.length;
       }
     }
     return true;

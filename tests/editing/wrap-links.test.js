@@ -36,6 +36,17 @@ test('toggleWrap wraps a selection', async () => {
   assert.strictEqual(editor.document.lines[0], 'make **bold** here');
 });
 
+test('toggleWrap wraps a word once, however many cursors are in it', async () => {
+  const editor = editorOn('hello world', 0, 1);
+  editor.selections = [1, 3, 8].map((c) => new Selection(0, c, 0, c));
+  await toggleWrap('**');
+  assert.strictEqual(editor.document.getText(), '**hello** **world**');
+  const mixed = editorOn('hello world', 0, 1);
+  mixed.selections = [new Selection(0, 1, 0, 1), new Selection(0, 2, 0, 5)];
+  await toggleWrap('**');
+  assert.strictEqual(mixed.document.getText(), 'he**llo** world');
+});
+
 test('toggleWrap unwraps an exactly wrapped selection', async () => {
   const editor = editorOn('make **bold** here', 0, 5, 0, 13);
   await toggleWrap('**');

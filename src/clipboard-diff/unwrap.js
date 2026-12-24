@@ -189,7 +189,8 @@ function fillPlaceholders(baselineText, candidateText) {
     while (j + 1 < cand.length && placeholderRule(cand[j + 1])) j++;
     const span = alignGap(base, index, cand, i, j, cursor);
     if (span) {
-      out.push(...base.slice(span.from, span.to));
+      // Not spread into push(): a long gap would overflow the stack.
+      for (let k = span.from; k < span.to; k++) out.push(base[k]);
       filled.push({ line: i, count: span.to - span.from });
       cursor = span.to;
     } else {

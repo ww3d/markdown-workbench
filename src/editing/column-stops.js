@@ -185,7 +185,7 @@ function applyColumnStopBlock(
   );
   let delta = pickStop(stops, top.col, dir) - top.col;
   if (delta < 0) {
-    const flattest = Math.min(...entries.map((e) => e.col));
+    const flattest = entries.reduce((min, e) => Math.min(min, e.col), Infinity);
     delta = -Math.min(-delta, flattest);
   }
   if (delta === 0) return;

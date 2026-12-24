@@ -166,6 +166,10 @@ the script tags (`src/views/html.js`), `style-src`/`img-src` left open
 (DECISIONS.md #22, #23) fehlt: a test asserting that no `<link>`/`<style>` tag
 carries the nonce
 
+HTML that would act on the view instead of being shown in it is taken out
+before the render (`disarmHtml`: a refresh, a form, the target of an image map,
+names that replace members of `document`). [erfuellt]
+
 ## Rendering pipeline
 
 markdown-it (`html: true`, `linkify`) with these plugins, registered in this
@@ -191,8 +195,9 @@ order. [teilweise #97] steht: the options (`md` in `src/render/parser.js`;
 - **tableCheckboxPlugin** - `[ ]`/`[x]` inside `td` cells become
   `input.cell-task`. A table row is one source line that can hold several
   checkboxes, so each input carries the row line (from `tr_open.map`) plus
-  its occurrence index on that line. Code spans are skipped; `th` cells are
-  excluded by contract. See DECISIONS.md #10/#11. [erfuellt]
+  its occurrence index on that line, counted over every bracket written there.
+  Brackets in code, link targets, escapes and HTML stay as they are; `th`
+  cells are excluded by contract. See DECISIONS.md #10/#11. [erfuellt]
 - **headingAnchorsPlugin** - assigns slugged ids to headings, the basis for
   the in-document TOC and anchor navigation (DECISIONS.md #31). [erfuellt]
 - **injectLineNumbers** - every block token with a map gets `data-line`.
@@ -224,9 +229,8 @@ order. [teilweise #97] steht: the options (`md` in `src/render/parser.js`;
   (uniform target state for multi-select). [erfuellt]
   (tests/views/toggle.test.js; the single undo step and its gap: Overview)
 - **Table cells**: `applyCellToggle(document, line, idx, checked)` - flips
-  the nth bracket occurrence on the line. Code spans are blanked
-  index-preservingly before counting so render-side and source-side
-  occurrence indices stay aligned. [erfuellt]
+  the nth bracket occurrence on the line. The renderer already counted every
+  bracket of the line, so counting alone finds the place. [erfuellt]
 - Webview side: a table-cell checkbox click reads `hasAttribute('checked')`
   (the live `.checked` has already flipped when the click handler runs); a
   list click reads the `li`'s `data-checked`. A cell with exactly one checkbox
@@ -756,8 +760,8 @@ run's result. [erfuellt] (tests/integration/run.test.js)
 | host -> webview | `render`     | `html`, document `version`                                                                                                                                                                                              |
 | host -> webview | `scrollTo`   | fractional `line`                                                                                                                                                                                                       |
 | webview -> host | `ready`      | -                                                                                                                                                                                                                       |
-| webview -> host | `toggle`     | `lines[]`, `checked`                                                                                                                                                                                                    |
-| webview -> host | `toggleCell` | `line`, `idx`, `checked`                                                                                                                                                                                                |
+| webview -> host | `toggle`     | `lines[]`, `checked`, `version` (of the render clicked in; outdated toggles are dropped)                                                                                                                                |
+| webview -> host | `toggleCell` | `line`, `idx`, `checked`, `version`                                                                                                                                                                                     |
 | webview -> host | `scrolled`   | fractional `line`                                                                                                                                                                                                       |
 | webview -> host | `sortTable`  | table start `line`, `col`, `dir` (`asc`/`desc`), document `version`                                                                                                                                                     |
 

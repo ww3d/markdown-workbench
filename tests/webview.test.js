@@ -493,7 +493,7 @@ test('body is selectable (user-select: text)', () => {
 });
 
 test('the minimap keeps user-select: none', () => {
-  assert.match(ruleBody('#minimap'), /user-select:\s*none/);
+  assert.match(ruleBody('body > #minimap'), /user-select:\s*none/);
 });
 
 test('both checkbox inputs keep user-select: none', () => {
@@ -502,6 +502,87 @@ test('both checkbox inputs keep user-select: none', () => {
     /user-select:\s*none/,
   );
   assert.match(ruleBody('input.cell-task'), /user-select:\s*none/);
+});
+
+// --- HTML in the document that acts on the view -------------------------------
+
+function htmlElement(tagName, attrs) {
+  const el = {
+    tagName,
+    attrs: { ...attrs },
+    removed: false,
+    removeAttribute: (name) => delete el.attrs[name],
+    remove: () => {
+      el.removed = true;
+    },
+  };
+  return el;
+}
+
+test('HTML that acts on the view is taken out before the render', () => {
+  const r = runWebviewScript();
+  const refresh = htmlElement('META', { 'http-equiv': 'refresh' });
+  const area = htmlElement('AREA', { href: 'http://e.x' });
+  const named = ['IMG', 'EMBED', 'IFRAME', 'OBJECT'].map((tag) =>
+    htmlElement(tag, { name: 'createElement', id: 'body' }),
+  );
+  // A field named "removeAttribute" hides the form's method: touching any
+  // member of the form fails.
+  const form = new Proxy(
+    {},
+    {
+      get(_, member) {
+        throw new Error(`the form was asked for ${String(member)}`);
+      },
+    },
+  );
+  const found = {
+    'meta[http-equiv]': [refresh],
+    area: [area],
+    'img, embed, iframe, object': named,
+    form: [form],
+  };
+  const create = r.document.createElement;
+  const created = [];
+  r.document.createElement = (tag) => {
+    const el = Object.assign(create(tag), {
+      querySelectorAll: (s) => found[s] || [],
+    });
+    created.push(el);
+    return el;
+  };
+  const steps = [];
+  r.document.createRange = () => ({
+    selectNodeContents: (el) => steps.push(['inside', el === form]),
+    extractContents: () => 'fields',
+    selectNode: (el) => steps.push(['whole', el === form]),
+    deleteContents: () => steps.push(['delete']),
+    insertNode: (el) => steps.push(['insert', el === created[1]]),
+  });
+  const morph = global.morphdom;
+  let rendered = false;
+  global.morphdom = () => {
+    rendered = true;
+  };
+  try {
+    r.send({ type: 'render', html: '<form>' });
+  } finally {
+    global.morphdom = morph;
+  }
+  assert.ok(rendered);
+  assert.ok(refresh.removed);
+  assert.ok(!('href' in area.attrs));
+  assert.ok(named.every((el) => !('name' in el.attrs)));
+  assert.deepStrictEqual(
+    named.filter((el) => !('id' in el.attrs)).map((el) => el.tagName),
+    ['OBJECT'],
+  );
+  assert.deepStrictEqual(steps, [
+    ['inside', true],
+    ['whole', true],
+    ['delete'],
+    ['insert', true],
+  ]);
 });
 
 // --- Task toggle gating (#15): text stays selectable, the toggle is decided
@@ -1423,6 +1504,54 @@ test('batch select (Ctrl/Shift) fires from the checkbox, never from the label', 
   );
 });
 
+test('a toggle carries the document version of the render it was clicked in', () => {
+  const r = runWebviewScript();
+  r.send({ type: 'render', html: '<p>a</p>', version: 7 });
+  r.send({ type: 'render', html: '<p>a</p>', version: 8 }); // same HTML, no rebuild
+  fireClick(r, listCheckboxTarget(3, false));
+  assert.strictEqual(r.state.posted.at(-1).version, 8);
+  fireClick(r, cellCheckboxTarget(4, 0, false));
+  assert.strictEqual(r.state.posted.at(-1).version, 8);
+});
+
+test('the batch selection ends when an edit puts other tasks on its lines', () => {
+  const r = runWebviewScript({ expose: ['selection'] });
+  let tasks = [];
+  r.document.getElementById('content').querySelectorAll = (s) =>
+    s === 'li.task' ? tasks : [];
+  const show = (html, byLine) => {
+    const morph = global.morphdom;
+    global.morphdom = () => {
+      tasks = Object.entries(byLine).map(([line, textContent]) => ({
+        dataset: { line },
+        textContent,
+        classList: { toggle() {} },
+      }));
+    };
+    try {
+      r.send({ type: 'render', html });
+    } finally {
+      global.morphdom = morph;
+    }
+  };
+  const select = () =>
+    fireClick(r, listCheckboxTarget(5, false), { ctrlKey: true });
+  show('0', { 2: 'a', 5: 'b' });
+  select();
+  show('1', { 2: 'a changed', 5: 'b' });
+  assert.deepStrictEqual([...r.fns.selection], [5], 'same task: kept');
+  show('2', { 3: 'a changed', 6: 'b' });
+  assert.strictEqual(r.fns.selection.size, 0, 'moved to another line');
+  show('3', { 2: 'a', 5: 'b' });
+  select();
+  show('4', { 2: 'b', 5: 'a' });
+  assert.strictEqual(r.fns.selection.size, 0, 'swapped with another task');
+  // Shift+click finds no anchor any more and toggles like a plain click.
+  fireClick(r, listCheckboxTarget(2, false), { shiftKey: true });
+  assert.strictEqual(r.fns.selection.size, 0);
+  assert.strictEqual(r.state.posted.at(-1).type, 'toggle');
+});
+
 test('Escape clears the batch selection (regression)', () => {
   const r = runWebviewScript({ expose: ['selection'] });
   fireClick(r, listCheckboxTarget(7, false), { ctrlKey: true });
@@ -1964,16 +2093,34 @@ test('the rail reserves body padding on the TOC side', () => {
   );
 });
 
+test('a heading named like a part of the view keeps its own look', () => {
+  // "# TOC" gets the id of the table of contents: a rule for "#toc" alone hid it.
+  install();
+  const views = loadFresh('src/views/index.js');
+  views.setExtensionUri('EXT');
+  const html = views.getWebviewHtml({ asWebviewUri: String, cspSource: '' });
+  const ids = [...html.matchAll(/ id="([\w-]+)"/g)].map((m) => m[1]);
+  assert.ok(ids.includes('toc'));
+  const selectors = (CSS.match(/[^{}]+\{[^{}]*\}/g) || []).flatMap((rule) =>
+    rule.slice(0, rule.indexOf('{')).split(',').map(normSelector),
+  );
+  for (const id of ids) {
+    const target = new RegExp(`(^|\\s)#${id}(:[\\w-]+)?$`);
+    for (const selector of selectors.filter((s) => target.test(s)))
+      assert.match(selector, /^(body\S* >|#(toc|minimap)\S*( >)?) #/);
+  }
+});
+
 test('the FAB and overlay are hidden until their body classes are set', () => {
-  assert.match(ruleBody('#toc'), /display:\s*none/);
-  assert.match(ruleBody('#toc-fab'), /display:\s*none/);
-  assert.match(ruleBody('#toc-backdrop'), /display:\s*none/);
-  assert.match(ruleBody('body.has-toc.toc-rail #toc'), /display:\s*flex/);
+  assert.match(ruleBody('body > #toc'), /display:\s*none/);
+  assert.match(ruleBody('body > #toc-fab'), /display:\s*none/);
+  assert.match(ruleBody('body > #toc-backdrop'), /display:\s*none/);
+  assert.match(ruleBody('body.has-toc.toc-rail > #toc'), /display:\s*flex/);
   assert.match(
-    ruleBody('body.has-toc.toc-fab #toc-fab'),
+    ruleBody('body.has-toc.toc-fab > #toc-fab'),
     /display:\s*inline-flex/,
   );
-  assert.match(ruleBody('body.toc-open #toc-backdrop'), /display:\s*block/);
+  assert.match(ruleBody('body.toc-open > #toc-backdrop'), /display:\s*block/);
 });
 
 test('headings carry a scroll-margin-top so anchors clear the top edge', () => {
@@ -1981,7 +2128,7 @@ test('headings carry a scroll-margin-top so anchors clear the top edge', () => {
 });
 
 test('the TOC rail is layout/paint contained like the top bars', () => {
-  assert.match(ruleBody('#toc'), /contain:\s*layout\s+paint/);
+  assert.match(ruleBody('body > #toc'), /contain:\s*layout\s+paint/);
 });
 
 // --- Breadcrumb + sticky-scroll stack (#33): pure sibling/scroll-margin logic,
@@ -3200,12 +3347,12 @@ test('every breadcrumb segment is the same fixed-height box (#44 review 8)', () 
   // plain one. (The rendered pixel height is a manual VS Code check; the fixed
   // geometry is the headless contract.)
   assert.match(
-    ruleBody('#breadcrumb'),
+    ruleBody('body > #breadcrumb'),
     /height:\s*28px/,
     'the bar is a fixed height',
   );
   assert.doesNotMatch(
-    ruleBody('#breadcrumb'),
+    ruleBody('body > #breadcrumb'),
     /min-height/,
     'not a content-dependent min-height',
   );
@@ -3264,24 +3411,36 @@ test('the breadcrumb reserves body top padding from its measured height', () => 
 });
 
 test('the sticky stack sits directly below the breadcrumb', () => {
-  assert.match(ruleBody('#sticky-scroll'), /top:\s*var\(--breadcrumb-height/);
+  assert.match(
+    ruleBody('body > #sticky-scroll'),
+    /top:\s*var\(--breadcrumb-height/,
+  );
 });
 
 test('both bars and the picker are hidden until their body classes are set', () => {
-  assert.match(ruleBody('#breadcrumb'), /display:\s*none/);
-  assert.match(ruleBody('#sticky-scroll'), /display:\s*none/);
-  assert.match(ruleBody('#breadcrumb-dropdown'), /display:\s*none/);
-  assert.match(ruleBody('body.has-breadcrumb #breadcrumb'), /display:\s*flex/);
-  assert.match(ruleBody('body.has-sticky #sticky-scroll'), /display:\s*flex/);
+  assert.match(ruleBody('body > #breadcrumb'), /display:\s*none/);
+  assert.match(ruleBody('body > #sticky-scroll'), /display:\s*none/);
+  assert.match(ruleBody('body > #breadcrumb-dropdown'), /display:\s*none/);
   assert.match(
-    ruleBody('body.breadcrumb-dropdown-open #breadcrumb-dropdown'),
+    ruleBody('body.has-breadcrumb > #breadcrumb'),
+    /display:\s*flex/,
+  );
+  assert.match(ruleBody('body.has-sticky > #sticky-scroll'), /display:\s*flex/);
+  assert.match(
+    ruleBody('body.breadcrumb-dropdown-open > #breadcrumb-dropdown'),
     /display:\s*flex/,
   );
 });
 
 test('the bars fill the content region via insets that clear the minimap and TOC rail', () => {
-  assert.match(ruleBody('#breadcrumb'), /left:\s*var\(--bar-inset-left\)/);
-  assert.match(ruleBody('#breadcrumb'), /right:\s*var\(--bar-inset-right\)/);
+  assert.match(
+    ruleBody('body > #breadcrumb'),
+    /left:\s*var\(--bar-inset-left\)/,
+  );
+  assert.match(
+    ruleBody('body > #breadcrumb'),
+    /right:\s*var\(--bar-inset-right\)/,
+  );
   assert.match(
     ruleBody('body.has-minimap:not(.minimap-left)'),
     /--bar-inset-right:\s*104px/,

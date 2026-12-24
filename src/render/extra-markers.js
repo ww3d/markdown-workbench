@@ -52,9 +52,10 @@ function parseExtraLine(line, matcher) {
 
 // Build ol/ul list tokens for a run of parsed custom-marker lines, nesting by
 // indentation. Items deeper than the run's base indent become a child list.
-function buildExtraListTokens(state, items) {
+// Appended to `out` one by one: spreading a list as arguments overflows the
+// stack from some ten thousand items on.
+function pushExtraListTokens(state, items, out) {
   function build(lo, hi) {
-    const out = [];
     const base = items[lo].indent;
     const ordered = isOrderedExtra(items[lo].marker);
     const tag = ordered ? 'ol' : 'ul';
@@ -77,14 +78,29 @@ function buildExtraListTokens(state, items) {
       out.push(inline);
       let c = k + 1;
       while (c < hi && items[c].indent > base) c++;
-      if (c > k + 1) out.push(...build(k + 1, c));
+      if (c > k + 1) build(k + 1, c);
       out.push(new state.Token('list_item_close', 'li', -1));
       k = c;
     }
     out.push(new state.Token(`${type}_close`, tag, -1));
-    return out;
   }
-  return build(0, items.length);
+  build(0, items.length);
+}
+
+// The parsed lines of the paragraph that opens at tokens[i], or null unless
+// every line of it starts with a custom marker.
+function extraItems(tokens, i, srcLines, matcher) {
+  if (tokens[i].type !== 'paragraph_open' || !tokens[i].map) return null;
+  if (tokens[i + 1]?.type !== 'inline') return null;
+  const [start, end] = tokens[i].map;
+  const items = srcLines
+    .slice(start, end)
+    .map((l) => parseExtraLine(l, matcher));
+  if (!items.length || !items.every(Boolean)) return null;
+  items.forEach((item, k) => {
+    item.line = start + k;
+  });
+  return items;
 }
 
 /**
@@ -103,22 +119,17 @@ function extraMarkerListsPlugin(md) {
     // continuation lines stripped - nesting needs the real columns).
     const srcLines = state.src.split('\n');
     const tokens = state.tokens;
+    const out = [];
     for (let i = 0; i < tokens.length; i++) {
-      if (tokens[i].type !== 'paragraph_open') continue;
-      const inline = tokens[i + 1];
-      if (inline?.type !== 'inline' || !tokens[i].map) continue;
-      const [start, end] = tokens[i].map;
-      const parsed = srcLines
-        .slice(start, end)
-        .map((l) => parseExtraLine(l, matcher));
-      if (!parsed.length || !parsed.every(Boolean)) continue; // not an all-marker paragraph
-      parsed.forEach((p, k) => {
-        p.line = start + k;
-      });
-      const newTokens = buildExtraListTokens(state, parsed);
-      tokens.splice(i, 3, ...newTokens);
-      i += newTokens.length - 1;
+      const items = extraItems(tokens, i, srcLines, matcher);
+      if (!items) {
+        out.push(tokens[i]);
+        continue;
+      }
+      pushExtraListTokens(state, items, out);
+      i += 2; // the paragraph's inline and close tokens
     }
+    state.tokens = out;
     return true;
   });
 }

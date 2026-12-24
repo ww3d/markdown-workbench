@@ -2,6 +2,7 @@
 // line (including continuation lines), sibling lookup/renumbering and the
 // marker-type propagation those siblings follow.
 const vscode = require('vscode');
+const { parseBlocks, verbatimLineMask } = require('../clipboard-diff/blocks');
 const {
   COMPOUND_TASK_RE,
   execListItem,
@@ -57,6 +58,23 @@ function enclosingListItem(document, line) {
   return null;
 }
 
+// Per line, whether it is a fence, HTML or front matter (1) - text to keep as it
+// is even where it looks like a list. Not indented code: with custom markers a
+// nested list looks the same. Parses the whole document, so it is asked only
+// once a marker is about to change, and once per document version.
+const verbatimCache = new WeakMap(); // document -> { version, mask }
+function verbatimLines(document) {
+  const cached = verbatimCache.get(document);
+  if (cached?.version === document.version) return cached.mask;
+  const blocks = parseBlocks(document.getText());
+  const mask = verbatimLineMask(
+    blocks.filter((t) => t.type !== 'code_block'),
+    document.lineCount,
+  );
+  verbatimCache.set(document, { version: document.version, mask });
+  return mask;
+}
+
 // Renumber the contiguous run of numbered siblings at exactly `indentLen`,
 // walking down from startLine: matching items get sequential numbers from
 // `from`. Deeper-indented list items are skipped (children of a sibling);
@@ -103,6 +121,7 @@ function resequenceSiblingsBelow(
     if (m[1].length < indentLen) break;
     if (!sameFamily(m[2], cur)) break;
     if (m[2] !== cur) {
+      if (verbatimLines(document)[l]) break;
       builder.replace(
         new vscode.Range(l, indentLen, l, indentLen + m[2].length),
         cur,
@@ -186,6 +205,7 @@ function propagateMarkerType(document, builder, line) {
     if (sm[1].length < indentLen) break; // back to a shallower level
     cur = advanceMarker(cur);
     if (sm[2] !== cur) {
+      if (verbatimLines(document)[l]) break;
       builder.replace(
         new vscode.Range(l, indentLen, l, indentLen + sm[2].length),
         cur,
@@ -198,6 +218,7 @@ module.exports = {
   leadingWhitespace,
   contentColumn,
   enclosingListItem,
+  verbatimLines,
   resequenceSiblingsBelow,
   previousSiblingBullet,
   nestingDepth,
