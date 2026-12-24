@@ -1037,6 +1037,23 @@ function escapeSnippet(s) {
   return s.replace(/[\\$}]/g, '\\$&');
 }
 
+// The selections, and for each bare cursor the word it is in - once, however
+// many cursors are in it: VS Code refuses an edit whose ranges overlap.
+function rangesToWrap(editor) {
+  const ranges = editor.selections.filter((sel) => !sel.isEmpty);
+  for (const { active } of editor.selections.filter((sel) => sel.isEmpty)) {
+    const word = editor.document.getWordRangeAtPosition(active);
+    if (word && !ranges.some((r) => overlaps(r, word))) ranges.push(word);
+  }
+  return ranges;
+}
+
+function overlaps(a, b) {
+  const before = (p, q) =>
+    p.line < q.line || (p.line === q.line && p.character < q.character);
+  return before(a.start, b.end) && before(b.start, a.end);
+}
+
 async function toggleWrap(marker) {
   const editor = vscode.window.activeTextEditor;
   if (!editor) return;
@@ -1057,13 +1074,7 @@ async function toggleWrap(marker) {
   }
 
   await editor.edit((b) => {
-    for (const sel of editor.selections) {
-      let range = sel;
-      if (sel.isEmpty) {
-        const word = doc.getWordRangeAtPosition(sel.active);
-        if (!word) continue;
-        range = word;
-      }
+    for (const range of rangesToWrap(editor)) {
       const text = doc.getText(range);
       if (
         text.length >= marker.length * 2 &&
