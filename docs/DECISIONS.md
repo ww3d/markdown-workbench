@@ -71,12 +71,15 @@ A table row is a single source line holding several checkboxes. `tr_open`
 carries the line map; each converted bracket gets a per-line occurrence
 index. The source-side toggle finds the nth bracket on the line.
 
-## 10. Code spans excluded on both sides, index-preservingly
+## 10. The renderer numbers the brackets, the toggle only counts
 
-markdown-it does not convert brackets inside code spans, so the source-side
-occurrence scan must not count them either - otherwise indices drift and a
-click toggles the wrong bracket (found by a test in 0.16.0). Code spans are
-blanked with same-length spaces before counting.
+Not every `[ ]` / `[x]` of a row is a checkbox: code, a link named `x`, an
+escaped bracket or an HTML attribute stay what they are. If the source side
+decides that a second time, the two drift apart and a click changes the wrong
+place - it did for everything but code spans, which it blanked before counting
+(until 0.35.1). Now the index counts every bracket written on the line. An
+inline rule at the end of markdown-it's chain, which only sees a `[` no other
+rule took, records where the real ones stand.
 
 ## 11. Header cells (`th`) stay literal
 
@@ -310,7 +313,7 @@ edit-toggle loop, plus one syntax decision:
   text while typing. An empty label renders as a clickable task row.
 - **Compound items are first-class.** `1. - [ ] foo` (a numbered item whose
   content is a one-line bullet task list) is valid CommonMark and renders
-  as a task row; toggle (CHECKBOX_RE: (marker, whitespace) x2, box) and
+  as a task row; toggle (CHECKBOX_RE: any quote and list markers, box) and
   Enter continuation (leading marker follows its rule, the rest of the
   prefix continues verbatim with a fresh box) treat it as equivalent
   syntax. Render and toggle path classify the same lines as tasks.
@@ -441,7 +444,11 @@ it is preserved.
   The manual pass fires only when the edit actually touched the marker region
   (the change's start column is within indent+marker), so editing the body of a
   line in an intentionally non-sequential list does not reflow it - the one
-  place where "sequence follows input" must not over-reach. Custom markers keep
+  place where "sequence follows input" must not over-reach. Undo, redo and a
+  reload from disk never fire it: an edit on top would drop the redo steps, or
+  change a file the user did not touch. VS Code reports a reload like the first
+  typed change (document still clean, no reason), so such a change waits for the
+  event that says the document is dirty; a reload has none. Custom markers keep
   their first-of-level type propagation (#26); native numbers continue from any
   edited item.
 

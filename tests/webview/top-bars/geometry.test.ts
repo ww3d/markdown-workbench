@@ -25,9 +25,9 @@ test('the bar heights in the stylesheet are the constants the stack height is co
   const css = sheet('top-bars/top-bars.css');
   const px = (selector: string) =>
     Number(css.ruleBody(selector).match(/(?:^|;)\s*height:\s*(\d+)px/)?.[1]);
-  assert.strictEqual(px('#breadcrumb'), BREADCRUMB_HEIGHT_PX);
+  assert.strictEqual(px('body > #breadcrumb'), BREADCRUMB_HEIGHT_PX);
   assert.strictEqual(px('.sticky-row'), STICKY_ROW_HEIGHT_PX);
   // The px are exact only when padding and border sit inside the height.
-  assert.match(css.ruleBody('#breadcrumb'), /box-sizing:\s*border-box/);
+  assert.match(css.ruleBody('body > #breadcrumb'), /box-sizing:\s*border-box/);
   assert.match(css.ruleBody('.sticky-row'), /box-sizing:\s*border-box/);
 });

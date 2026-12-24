@@ -27,7 +27,14 @@ export type RestoredStand = Pick<
 export function restoreSavedStand(): RestoredStand {
   const stand = takeSavedStand();
   if (!stand) return {};
-  onRender({ type: 'render', html: stand.html, key: stand.key });
+  // Older than any document version: until the host confirms the stand, the file may have
+  // changed, so a click on it is dropped.
+  onRender({
+    type: 'render',
+    html: stand.html,
+    key: stand.key,
+    version: -1,
+  });
   if (stand.scrollLine !== undefined) {
     // Not a reader's scroll: the editor is not moved to it (as for a host scrollTo).
     suppressScrollEventsUntil(Date.now() + 200);

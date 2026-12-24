@@ -16,6 +16,7 @@ import {
   getVisibleLine,
   scrollEditorToLine,
 } from './scroll-sync.ts';
+import { trackOutdatedLines } from './outdated.ts';
 import { applyToggle, applyCellToggle } from './toggles.ts';
 import { getWebviewHtml } from './html.ts';
 import {
@@ -102,7 +103,7 @@ function wireWebview(
     webviewPanel.webview.postMessage(message);
   };
 
-  // The version alone, for a view that keeps its restored render: sortTable echoes it.
+  // The version alone, for a view that keeps its restored render: the toggles and sortTable echo it.
   const sendVersion = () =>
     send({ type: 'version', version: document.version });
 
@@ -115,12 +116,15 @@ function wireWebview(
     send({
       type: 'render',
       html: md.render(text, env),
-      // Echoed back by sortTable, so a click on an outdated view is dropped.
+      // Echoed back by the toggles and sortTable, so a click on an outdated
+      // view is dropped.
       version: document.version,
       key,
     });
   };
   const restore = createRestoreGate(sendVersion, post);
+
+  const outdated = trackOutdatedLines(document);
 
   const subs: vscode.Disposable[] = [];
   activePosts.add(post);
@@ -134,6 +138,7 @@ function wireWebview(
   subs.push(
     vscode.workspace.onDidChangeTextDocument((e) => {
       if (e.document.uri.toString() === document.uri.toString()) {
+        outdated.note(e.contentChanges ?? []);
         post();
       }
     }),
@@ -198,8 +203,10 @@ function wireWebview(
   // the document; the other fields are taken as sent.
   webviewPanel.webview.onDidReceiveMessage((msg: WebviewToHost) => {
     if (msg.type === 'toggle') {
+      if (outdated.lines(msg.version)) return;
       applyToggle(document, msg.lines, msg.checked);
     } else if (msg.type === 'toggleCell') {
+      if (outdated.row(msg.version, msg.line)) return;
       applyCellToggle(document, msg.line, msg.idx, msg.checked);
     } else if (msg.type === 'sortTable') {
       sortTableMessage(document, msg);
