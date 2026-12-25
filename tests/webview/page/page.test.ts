@@ -42,3 +42,21 @@ test('a heading named like a part of the view keeps its own look', async () => {
       assert.match(selector, /^(body[^\s>]*>|#(toc|minimap)[^\s>]*[\s>])#/);
   }
 });
+
+test('opening takes 250 ms, closing 167 ms, less motion none, and no rule names a time of its own', () => {
+  assert.match(css.ruleBody(':root'), /--dur:\s*250ms/);
+  assert.match(css.ruleBody(':root'), /--dur-fast:\s*167ms/);
+  assert.match(
+    css.text,
+    /prefers-reduced-motion:\s*reduce\)\s*\{\s*:root\s*\{\s*--dur:\s*0s;\s*--dur-fast:\s*0s;/,
+  );
+  assert.match(
+    css.ruleBody('body.vscode-reduce-motion'),
+    /--dur:\s*0s;\s*--dur-fast:\s*0s/,
+    'and so does the setting of VS Code',
+  );
+  const times = sheet(...CASCADE)
+    .text.replace(/--dur(-fast)?:[^;]*;/g, '')
+    .match(/[\d.]+m?s\b/g);
+  assert.deepStrictEqual(times, ['0.8s'], 'only the grace of the fold chevron');
+});

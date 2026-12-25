@@ -27,12 +27,16 @@
 }
 .toc-twistie {
   color: var(--muted); /* size comes from the .codicon base (native 16px) */
-  transition: transform 0.12s ease;
   transform: rotate(0deg); /* collapsed: points right */
+}
+/* Turns only by hand, like the sublist below. */
+body.toc-animating .toc-twistie {
+  transition: transform var(--turn, var(--dur-fast)) var(--ease);
 }
 .toc-item:has(> .toc-sublist-wrap > .toc-sublist:not(.toc-collapsed))
   > .toc-link
   .toc-twistie {
+  --turn: var(--dur);
   transform: rotate(90deg); /* expanded: points down */
 }
 .toc-link:hover {
@@ -52,23 +56,20 @@
 /* Sublist indent + expand/collapse animation (docs/DECISIONS.md #43). The
    grid-template-rows 0fr<->1fr technique animates to the content height with no
    magic number; the sublist clips via overflow/min-height. The transition is
-   armed only during a manual toggle (body.toc-animating) so the scroll-driven
-   auto expand/collapse stays instant (no per-frame animation in the hot path),
-   and it honours prefers-reduced-motion. */
+   armed only by a manual toggle (body.toc-animating) so the scroll-driven
+   auto expand/collapse stays instant (no per-frame animation in the hot path). */
 .toc-sublist-wrap {
   display: grid;
   grid-template-rows: 1fr;
 }
 body.toc-animating .toc-sublist-wrap {
-  transition: grid-template-rows 0.18s ease;
+  transition: grid-template-rows var(--dur) var(--ease);
 }
 .toc-sublist-wrap:has(> .toc-sublist.toc-collapsed) {
   grid-template-rows: 0fr;
 }
-@media (prefers-reduced-motion: reduce) {
-  body.toc-animating .toc-sublist-wrap {
-    transition: none;
-  }
+body.toc-animating .toc-sublist-wrap:has(> .toc-sublist.toc-collapsed) {
+  transition-duration: var(--dur-fast);
 }
 .toc-sublist {
   padding-left: 0.8em;

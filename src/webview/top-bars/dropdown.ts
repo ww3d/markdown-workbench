@@ -78,15 +78,15 @@ export function positionDropdown(idx: number): void {
     : null;
   if (!seg) return;
   const rect = seg.getBoundingClientRect();
-  dropdown.style.left = `${rect.left || 0}px`;
-  dropdown.style.top = `${rect.bottom || topBarsOffset || 0}px`;
+  dropdown.style.left = `${Math.round(rect.left || 0)}px`; // whole pixels
+  dropdown.style.top = `${Math.round(rect.bottom || topBarsOffset || 0)}px`;
 }
 
 /** Close the sibling picker (a no-op while it is closed). */
 export function closeDropdown(): void {
   if (dropdownIdx < 0) return;
   dropdownIdx = -1;
-  dropdown.innerHTML = '';
+  // The options stay for the fade-out; the next opening replaces them.
   document.body.classList.remove('breadcrumb-dropdown-open');
 }
 

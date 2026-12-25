@@ -2,7 +2,7 @@
    bar; a click opens the same TOC as a floating card over a dimming backdrop. */
 body > #toc-fab {
   position: fixed;
-  bottom: 2.4em;
+  bottom: 32px;
   z-index: 6;
   display: none;
   width: 40px;
@@ -27,10 +27,10 @@ body > #toc-fab:hover {
   );
 }
 body.toc-left > #toc-fab {
-  left: 1.2em;
+  left: 16px;
 }
 body:not(.toc-left) > #toc-fab {
-  right: 1.2em;
+  right: 16px;
 }
 body.has-toc.toc-fab > #toc-fab {
   display: inline-flex;
@@ -40,27 +40,65 @@ body > #toc-backdrop {
   inset: 0;
   z-index: 6;
   display: none;
+  opacity: 0;
+  pointer-events: none; /* closing: in nobody's way */
   background: rgba(0, 0, 0, 0.35);
+  transition:
+    opacity var(--dur-fast) var(--ease),
+    display var(--dur-fast) allow-discrete;
 }
 body.toc-open > #toc-backdrop {
   display: block;
+  opacity: 1;
+  pointer-events: auto;
+  transition-duration: var(--dur);
 }
-body.toc-fab.toc-open > #toc {
-  display: flex;
+/* The overlay keeps its place while it fades out, so the place hangs on the fab
+   mode, not on the open state. */
+body.has-toc.toc-fab > #toc {
+  opacity: 0;
+  translate: 0 6px; /* comes up from the button */
+  pointer-events: none;
   z-index: 7;
   top: auto;
-  bottom: 4.6em;
-  width: 260px;
-  max-height: 60vh;
+  bottom: 80px; /* the button (32 + 40) and a gap of 8 */
+  box-sizing: border-box;
+  width: 278px;
+  /* Whole pixels, and in a low view a gap of 16 above. */
+  max-height: round(down, min(60vh, 100vh - 96px), 1px);
   border: 1px solid var(--border);
   border-radius: 10px;
   box-shadow: 0 4px 16px rgba(0, 0, 0, 0.35);
 }
-body.toc-fab.toc-open.toc-left > #toc {
-  left: 1.2em;
+/* Only once it was opened (layout.ts): a view that gets narrow turns the rail into
+   the closed overlay, and that must not flash up and fade. */
+body.toc-fab.toc-soft > #toc {
+  transition:
+    opacity var(--dur-fast) var(--ease),
+    translate var(--dur-fast) var(--ease),
+    display var(--dur-fast) allow-discrete;
+}
+body.toc-fab.toc-open > #toc {
+  display: flex;
+  opacity: 1;
+  translate: none;
+  pointer-events: auto;
+  transition-duration: var(--dur);
+}
+body.toc-fab.toc-left > #toc {
+  left: 16px;
   right: auto;
 }
-body.toc-fab.toc-open:not(.toc-left) > #toc {
-  right: 1.2em;
+body.toc-fab:not(.toc-left) > #toc {
+  right: 16px;
   left: auto;
+}
+@starting-style {
+  body.toc-open > #toc-backdrop {
+    opacity: 0;
+  }
+  body.toc-fab.toc-open > #toc {
+    opacity: 0;
+    translate: 0 6px;
+  }
 }

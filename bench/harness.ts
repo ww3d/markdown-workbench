@@ -199,6 +199,8 @@ interface RunOptions {
   readonly quiet?: boolean;
   /** Also read the page's CDP `Performance.getMetrics` once it has reported. */
   readonly metrics?: boolean;
+  /** Extra switches for the browser. */
+  readonly args?: readonly string[];
 }
 
 /** What one page run reported: the #prof text and, on request, the CDP performance metrics. */
@@ -241,6 +243,7 @@ async function runPage(html: string, opts: RunOptions = {}): Promise<PageRun> {
       `--remote-debugging-port=${port}`,
       '--remote-allow-origins=*',
       '--window-size=1400,900',
+      ...(opts.args ?? []),
       'about:blank',
     ],
     { stdio: 'ignore' },

@@ -5,7 +5,10 @@
 
 import '../src/webview/main.ts';
 import morphdom from 'morphdom';
-import { convertInternalAnchors } from '../src/webview/anchors/anchors.ts';
+import {
+  convertInternalAnchors,
+  scrollWindowTo,
+} from '../src/webview/anchors/anchors.ts';
 import { injectFoldToggles } from '../src/webview/folding/sections.ts';
 import { content } from '../src/webview/page/content.ts';
 import { scrollSpy } from '../src/webview/scroll-spy/spy.ts';
@@ -18,6 +21,7 @@ Object.assign(globalThis, {
     scrollSpy,
     convertInternalAnchors,
     injectFoldToggles,
+    scrollWindowTo,
     morphdom,
   },
 });

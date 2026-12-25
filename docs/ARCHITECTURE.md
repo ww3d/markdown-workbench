@@ -412,15 +412,16 @@ A visible in-document TOC, built on the heading anchors (DECISIONS.md #31/#32).
   "a parent TOC entry carries a real twistie node, a leaf none") The
   manual open/close state is sticky against the scroll-spy automatic
   (DECISIONS.md #35). [erfuellt] A manual expand/collapse animates the
-  sublist (`grid-template-rows` 0fr/1fr, armed by `armTocAnimation` through the
-  `body.toc-animating` flag); the scroll-driven expand/collapse stays instant,
-  and `prefers-reduced-motion` turns it off (DECISIONS.md #43). [erfuellt]
+  sublist (`grid-template-rows` 0fr/1fr, armed through the `body.toc-animating`
+  flag by the manual toggle); the scroll-driven expand/collapse stays instant,
+  and `prefers-reduced-motion` turns it off (DECISIONS.md #53). [erfuellt]
   (tests/webview/toc/tree.test.ts: "the TOC sublist expand/collapse is animated only
   on a manual toggle (#44 P5)"; tests/webview/toc/toggle.test.ts: "a manual TOC toggle
   arms the animation flag; the scroll-driven auto path does not (#44 P5)")
 - **FAB/overlay** - when the viewport is too narrow for the rail beside the
   content, a floating button opens the same TOC in an overlay (backdrop click /
-  Escape to close). [erfuellt]
+  Escape to close). [erfuellt] It opens and closes softly, like the breadcrumb
+  picker (DECISIONS.md #53). [erfuellt]
 - **Rail vs. FAB** is content-relative (`railFits`: viewport >= content
   max-width + rail reserve + the opposite-side rail/gutter), live via a
   `ResizeObserver`; [erfuellt] (tests/webview/toc/layout.test.ts: "a content-box

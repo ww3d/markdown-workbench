@@ -169,12 +169,19 @@ body.has-sticky > #sticky-scroll {
 }
 .sticky-twistie {
   color: var(--muted);
-  transition: transform 0.12s ease;
   transform: rotate(90deg); /* unfolded: points down */
 }
 .sticky-twistie.mw-folded {
   transform: rotate(0deg);
 } /* folded: points right */
+/* Only a fold turns it (folding/fold.ts): a row that scrolling gives to another heading
+   shows that heading's state at once. */
+.sticky-twistie.mw-turns {
+  transition: transform var(--dur) var(--ease);
+}
+.sticky-twistie.mw-turns.mw-folded {
+  transition-duration: var(--dur-fast);
+}
 .sticky-level-1 {
   font-size: 1.05em;
 }
@@ -212,9 +219,26 @@ body > #breadcrumb-dropdown {
   );
   box-shadow: 0 4px 16px rgba(0, 0, 0, 0.35);
   font-size: 0.82em;
+  opacity: 0;
+  translate: 0 -6px; /* comes down from its segment */
+  pointer-events: none; /* closing: in nobody's way */
+  transition:
+    opacity var(--dur-fast) var(--ease),
+    translate var(--dur-fast) var(--ease),
+    display var(--dur-fast) allow-discrete;
 }
 body.breadcrumb-dropdown-open > #breadcrumb-dropdown {
   display: flex;
+  opacity: 1;
+  translate: none;
+  pointer-events: auto;
+  transition-duration: var(--dur);
+}
+@starting-style {
+  body.breadcrumb-dropdown-open > #breadcrumb-dropdown {
+    opacity: 0;
+    translate: 0 -6px;
+  }
 }
 .breadcrumb-option {
   display: block;

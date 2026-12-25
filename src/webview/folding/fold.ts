@@ -76,6 +76,7 @@ export function reflectStickyFolds(): void {
   if (!links) return;
   for (const link of links) {
     if (link._twistie?.classList) {
+      link._twistie.classList.add('mw-turns');
       link._twistie.classList.toggle(
         'mw-folded',
         foldedIds.has(link.dataset.id ?? ''),

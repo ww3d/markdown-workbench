@@ -187,11 +187,6 @@ test('the TOC sublist expand/collapse is animated only on a manual toggle (#44 P
     /transition:\s*grid-template-rows/,
     'the transition is gated to a manual toggle',
   );
-  assert.match(
-    css.text,
-    /prefers-reduced-motion:\s*reduce[\s\S]*?body\.toc-animating\s*\.toc-sublist-wrap\s*\{\s*transition:\s*none/,
-    'reduced-motion disables the animation',
-  );
   // The sublist clips during the collapse so the rows do not spill.
   assert.match(
     css.text,

@@ -27,7 +27,7 @@ body.minimap-left > #minimap {
 }
 #minimap.slider-mouseover #minimap-slider {
   opacity: 0;
-  transition: opacity 0.12s;
+  transition: opacity var(--dur-fast) var(--ease);
 }
 #minimap:hover #minimap-slider {
   background: var(--vscode-minimapSlider-hoverBackground);

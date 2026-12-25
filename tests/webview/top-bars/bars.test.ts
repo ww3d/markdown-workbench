@@ -445,7 +445,7 @@ test('the layers stack in the documented z-index order', () => {
     Number(layers.ruleBody(selector).match(/z-index:\s*(\d+)/)?.[1]);
   const order = [
     z('body > #breadcrumb-dropdown'),
-    z('body.toc-fab.toc-open > #toc'),
+    z('body.has-toc.toc-fab > #toc'),
     z('body > #toc-fab'),
     z('body > #minimap'),
     z('body > #breadcrumb'),

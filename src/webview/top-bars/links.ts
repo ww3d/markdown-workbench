@@ -91,6 +91,7 @@ function setLink(
   if (link._id !== id) {
     link.dataset.id = id;
     link._id = id;
+    link._twistie?.classList?.remove('mw-turns'); // another heading: at once
   }
   const idxStr = String(idx);
   if (link.dataset.idx !== idxStr) link.dataset.idx = idxStr;

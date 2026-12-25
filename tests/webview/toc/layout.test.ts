@@ -153,10 +153,12 @@ test('the FAB opens the overlay and Escape closes it', async () => {
   r.send({ type: 'config', maxWidth: '980px', minimap: MM(), toc: tocCfg() });
   r.send({ type: 'render', html: '<h1 id="a">A</h1>' });
   assert.strictEqual(r.state.bodyClasses['toc-fab'], true);
+  assert.ok(!r.state.bodyClasses['toc-soft'], 'nothing to fade out yet');
   listenerOf(byId(r, 'toc-fab'), 'click')({});
   assert.strictEqual(r.state.bodyClasses['toc-open'], true);
   keydown(r, 'Escape');
   assert.strictEqual(r.state.bodyClasses['toc-open'], false);
+  assert.strictEqual(r.state.bodyClasses['toc-soft'], true, 'it fades out');
 });
 
 test('the backdrop click closes the overlay', async () => {

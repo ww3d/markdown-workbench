@@ -12,30 +12,17 @@ function isChevronClick(target: Element): boolean {
   return !!target.closest?.('.toc-gutter');
 }
 
-// Arm the sublist expand/collapse transition for a manual toggle only. The class
-// enables the grid-template-rows transition (tree.css); a timer clears it so
-// the scroll-driven auto expand/collapse (applyTocActive, hot path) stays instant
-// - never a per-frame animation during a scroll.
-let tocAnimateTimer: ReturnType<typeof setTimeout> | null = null;
-function armTocAnimation(): void {
-  document.body.classList.add('toc-animating');
-  if (tocAnimateTimer !== null) clearTimeout(tocAnimateTimer);
-  tocAnimateTimer = setTimeout(() => {
-    document.body.classList.remove('toc-animating');
-    tocAnimateTimer = null;
-  }, 250);
-}
-
 // Manual expand/collapse of a TOC branch (#48), sticky against the scroll-spy
 // automatic: what the user opened stays open, what they closed stays closed,
 // until they toggle it again (a re-render resets it). Records the choice so
-// applyTocActive skips this branch. Animated (armTocAnimation) because it is the
-// manual path.
+// applyTocActive skips this branch. Animated because it is the manual path: the class
+// enables the grid-template-rows transition (tree.css) until applyTocActive, the
+// scroll-driven hot path, takes it away - never a per-frame animation during a scroll.
 function toggleTocBranch(idx: number): void {
   const branch = tocBranches[idx];
   if (!branch) return;
   const collapsed = branch.classList.contains('toc-collapsed');
-  armTocAnimation();
+  document.body.classList.add('toc-animating');
   branch.classList.toggle('toc-collapsed', !collapsed);
   if (collapsed) {
     tocManualExpanded.add(idx);

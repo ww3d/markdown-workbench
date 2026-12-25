@@ -39,9 +39,10 @@
      longer - around a second - so a brief drift off the heading does not lose the
      control (hoverIntent). We use ~800ms out. Show stays near-instant (the
      :hover/-folded rule below zeroes the delay). */
+  --turn: var(--dur);
   transition:
-    transform 0.12s ease,
-    opacity 0.15s ease 0.8s;
+    transform var(--turn) var(--ease),
+    opacity var(--dur-fast) var(--ease) 0.8s;
   transform: rotate(90deg); /* unfolded: points down */
 }
 /* Reveal while hovering the heading line (VS Code showFoldingControls: mouseover);
@@ -55,10 +56,11 @@
 .mw-fold-toggle.mw-folded {
   opacity: 1;
   transition:
-    transform 0.12s ease,
-    opacity 0.1s ease 0s; /* show near-instant */
+    transform var(--turn) var(--ease),
+    opacity var(--dur-fast) var(--ease); /* show without the grace */
 }
 .mw-fold-toggle.mw-folded {
+  --turn: var(--dur-fast);
   transform: rotate(0deg);
 } /* folded: points right */
 .mw-fold-hidden {

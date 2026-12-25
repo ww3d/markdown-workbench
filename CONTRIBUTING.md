@@ -154,6 +154,11 @@ building it. Run it with `pnpm run test:package` after a build;
 and outside the coverage gate. The type scope tests (`tests/probes/`, `pnpm run test:probes`)
 are outside it too and run in `node eng/build.ts --task Check` after the typecheck.
 
+`pnpm run test:ui` measures in a real Chromium how the preview opens and closes
+things (`tests/ui/`). It needs a Chrome, Edge or Chromium you already have - set
+`CHROME_BIN` to its path - and is no part of `eng/build.ts`; run it after a change to
+the stylesheets or the scripts under `src/webview/`.
+
 No unit test waits for real time: timers and dates run on the mocked clock of node:test, which
 the test moves itself, and `settled()` in `tests/helpers/clock.ts` waits for what is already
 queued. A test that has to measure time, sleeps or waits for other processes goes to
@@ -162,9 +167,9 @@ queued. A test that has to measure time, sleeps or waits for other processes goe
 
 A folder of product code under `src/` has its tests in the same-named folder
 under `tests/` (e.g. `src/clipboard-diff/` -> `tests/clipboard-diff/`,
-`src/webview/minimap/` -> `tests/webview/minimap/`). Five folders have no counterpart in
+`src/webview/minimap/` -> `tests/webview/minimap/`). Six folders have no counterpart in
 `src/` because they serve every subject: `tests/helpers/` (test infrastructure) and the
-layers `tests/integration/`, `tests/package/`, `tests/probes/` and `tests/realtime/`. The helpers, all under
+layers `tests/integration/`, `tests/package/`, `tests/probes/`, `tests/realtime/` and `tests/ui/`. The helpers, all under
 `tests/helpers/`:
 
 - `tests/helpers/setup.ts` - preloaded by `--import` into every test process:

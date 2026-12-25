@@ -1179,9 +1179,9 @@ down (`rotate(90deg)`). The chevron hit-test is now an exact node check
 `.toc-sublist-wrap` that animates `grid-template-rows` `0fr <-> 1fr` (animates to the
 content height with no magic number); the sublist clips via `overflow: hidden; min-height:
 0`. The transition is enabled only while `body.toc-animating` is set - a flag armed by the
-manual `toggleTocBranch` and cleared by a 250 ms timer - so the scroll-driven auto
-expand/collapse in `applyTocActive` (the hot path) stays instant, never a per-frame
-animation during a scroll. `prefers-reduced-motion: reduce` disables it. Headless contracts
+manual `toggleTocBranch` and cleared by the next scroll-driven change in `applyTocActive`
+(the hot path), which therefore stays instant, never a per-frame animation during a
+scroll. Times and reduced motion: #53. Headless contracts
 (`webview.test.js`): the codicon `@font-face`/glyph/metrics, the gutter centering, the
 rotation both ways, the `0fr/1fr` tracks, and that a manual toggle sets `toc-animating`
 while a scroll does not. The visual (glyph size, centering, animation smoothness) is a
@@ -2246,3 +2246,34 @@ types newer than the engine.
   smoke tests and the package tests, so it is no part of an update.
 - **pnpm's release age stays on:** pnpm installs a version only 24 hours after its release, and
   `pnpm outdated` counts the same way. "Newest" means the newest by that rule.
+
+## 53. Soft opening and closing: 250 ms open, 167 ms closed, CSS only (#293)
+
+What opens takes 250 ms, what closes or only changes its look takes 167 ms, with one
+curve. The three values are tokens in `src/webview/page/page.css` (`--dur`, `--dur-fast`, `--ease`); the
+only other time is the 0.8 s the fold chevron waits before it hides (#44). With
+`prefers-reduced-motion: reduce` or VS Code's `workbench.reduceMotion` both times are 0,
+so everything is there at once - the smooth scroll of a jump too, which Chromium does not
+switch off by itself.
+
+- **Picker and TOC overlay** fade and move 6 px, with `@starting-style` and
+  `transition-behavior: allow-discrete` (`display` changes at the end of the way out).
+  They take clicks from the first frame; what closes takes none. A transition turns round
+  where it stands, so a fast open-close-open does not jump.
+- The overlay's place hangs on the fab mode instead of the open state, else it would jump
+  to the rail's place while it fades out. The way out is armed by the first opening
+  (`body.toc-soft`): a view that gets narrow turns the rail into the closed overlay, and
+  that must not flash up.
+- **Instant on purpose:** whatever follows from scrolling or the layout (TOC branches on
+  the active path, rail, minimap, bars) and sorting a table. The arrows of the TOC and of
+  the sticky rows therefore turn only after a click, not when a row changes its heading.
+- **What opens inside the document stays instant** - folding a section (only its chevron
+  turns) and an HTML `<details>`: the height of either lays out the whole document on
+  every frame and re-measures the line positions of the scroll sync. A section also needs a
+  wrapper around the blocks of the section - `#content` is flat, morphdom compares it with
+  the host's HTML. A throw-away prototype (headless Chromium,
+  no GPU, blocks with tables) held 17 ms a frame with 150 sections and took 36 ms with 300.
+
+Rejected: a motion library, and timers in the script that remove a class - both do what
+CSS does by itself. `tests/ui/` measures it in a real Chromium with the transitions held
+still (`pnpm run test:ui`).

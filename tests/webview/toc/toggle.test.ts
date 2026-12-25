@@ -152,4 +152,7 @@ test('a manual TOC toggle arms the animation flag; the scroll-driven auto path d
     true,
     'a manual toggle animates',
   );
+  r.window.scrollY = 0;
+  scroll(r); // the next scroll-driven change: at once
+  assert.strictEqual(r.state.bodyClasses['toc-animating'], false);
 });

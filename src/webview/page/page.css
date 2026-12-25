@@ -17,6 +17,22 @@
     )
   );
   --accent: var(--vscode-textLink-foreground, var(--vscode-focusBorder));
+  /* Motion: what opens takes --dur, what closes or only changes its look --dur-fast. */
+  --ease: cubic-bezier(0.2, 0.6, 0.2, 1);
+  --dur: 250ms;
+  --dur-fast: 167ms;
+}
+/* Less motion: everything is there at once. */
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --dur: 0s;
+    --dur-fast: 0s;
+  }
+}
+body.vscode-reduce-motion {
+  /* the same from VS Code's own setting (workbench.reduceMotion) */
+  --dur: 0s;
+  --dur-fast: 0s;
 }
 html {
   scroll-behavior: auto;

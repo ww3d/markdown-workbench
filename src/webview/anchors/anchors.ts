@@ -5,13 +5,20 @@ import { visibleFoldAnchor } from '../folding/sections.ts';
 import { absTop, content } from '../page/content.ts';
 import { topBarsOffset } from '../top-bars/geometry.ts';
 
+// The system or VS Code asks for less motion. Chromium scrolls smoothly even then, so
+// the script asks itself.
+const lessMotionQuery = window.matchMedia?.('(prefers-reduced-motion: reduce)');
+const lessMotion = (): boolean =>
+  !!lessMotionQuery?.matches ||
+  document.body.classList.contains('vscode-reduce-motion');
+
 /**
  * Scroll the window to a document-y position. Smooth for deliberate jumps
  * (TOC clicks); instant for the internal anchor links so the source editor
  * mirrors the final position immediately (as before the TOC existed).
  */
 export function scrollWindowTo(top: number, smooth: boolean): void {
-  if (smooth)
+  if (smooth && !lessMotion())
     window.scrollTo({ top, left: window.scrollX, behavior: 'smooth' });
   else window.scrollTo(window.scrollX, top);
 }

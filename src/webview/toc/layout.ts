@@ -82,6 +82,7 @@ export function applyTocCfg(cfg: TocConfig | undefined): void {
  */
 export function setTocOpen(open: boolean): void {
   tocOpen = !!open && document.body.classList.contains('toc-fab');
+  if (tocOpen) document.body.classList.add('toc-soft'); // from now on it also fades out
   document.body.classList.toggle('toc-open', tocOpen);
   if (tocFab) tocFab.setAttribute('aria-expanded', tocOpen ? 'true' : 'false');
 }
@@ -112,7 +113,10 @@ export function updateTocLayout(): void {
     );
   document.body.classList.toggle('toc-rail', rail);
   document.body.classList.toggle('toc-fab', !rail);
-  if (rail) setTocOpen(false); // leaving fab mode closes any open overlay
+  if (rail) {
+    setTocOpen(false); // leaving fab mode closes any open overlay
+    document.body.classList.remove('toc-soft');
+  }
 }
 
 /** Register the FAB (opens/closes the overlay) and the backdrop (closes it). */

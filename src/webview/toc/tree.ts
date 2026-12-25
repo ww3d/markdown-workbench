@@ -125,6 +125,7 @@ function renderTocInto(
  */
 export function applyTocActive(info: SpyInfo): void {
   const chain = info.chain;
+  document.body.classList.remove('toc-animating'); // scroll-driven: at once
   if (tocActiveIdx !== info.active) {
     const prev = tocLinks[tocActiveIdx];
     if (prev) prev.classList.toggle('toc-active', false);

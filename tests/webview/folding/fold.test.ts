@@ -36,7 +36,7 @@ test('the fold chevron is a fixed in-heading column that hides on a grace delay 
   );
   assert.match(
     css.ruleBody('.mw-fold-toggle'),
-    /opacity\s*0\.15s\s*ease\s*0\.8s/,
+    /opacity\s*var\(--dur-fast\)\s*var\(--ease\)\s*0\.8s/,
     'hides after a long (~800ms) hover-out grace',
   );
   assert.match(
