@@ -27,7 +27,13 @@ for (const reduced of [false, true]) {
     const { text } = await runPage(await buildPage(driver), {
       name: 'soft-motion',
       quiet: true,
-      args: reduced ? ['--force-prefers-reduced-motion'] : [],
+      // Both said outright: the browser would take them from the machine's own settings.
+      args: [
+        reduced
+          ? '--force-prefers-reduced-motion'
+          : '--force-prefers-no-reduced-motion',
+        '--enable-smooth-scrolling',
+      ],
     });
     assert.match(text, /^RESULT \{/, 'the page finished without an error');
     const seen: Report = JSON.parse(text.slice('RESULT '.length));
